@@ -15,7 +15,8 @@
         <div class="bar hp"><span id="hp-fill"></span><b id="hp-text">100/100</b></div>
         <div class="bar xp"><span id="xp-fill"></span></div>
         <div id="dash-label" class="dash-ready">Dash listo</div>
-        <div id="wallet-label">◆ 30 runas lunares</div>
+        <div id="wallet-label" title="Abrir inventario (I)">◆ 30 runas lunares</div>
+        <button id="inventory-button" type="button">🎒 Inventario [I]</button>
       </section>
 
       <section id="quest-panel" class="hud-panel" aria-label="Misión actual">
@@ -26,7 +27,7 @@
 
       <div id="system-message" role="status"></div>
       <div id="prompt" hidden><kbd>E</kbd> <span id="prompt-text">Hablar</span></div>
-      <div id="boss-hint">Q poción · F pan · J atacar · Espacio dash · E hablar/comerciar</div>
+      <div id="boss-hint">I inventario · Q poción · F pan · J atacar · Espacio dash · E hablar/comerciar</div>
 
       <section id="dialogue" hidden aria-label="Diálogo">
         <div id="dialogue-speaker">SISTEMA</div>
@@ -56,6 +57,30 @@
           <div class="shop-foot">
             <span>Click o teclas 1-9 · Q poción · F pan</span>
             <button id="shop-close" type="button">Cerrar · Esc</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="inventory" hidden aria-label="Inventario">
+        <div class="inventory-card">
+          <div class="shop-head">
+            <div>
+              <div id="inventory-title">Inventario</div>
+              <div id="inventory-subtitle">Runas, consumibles y ventajas de Val</div>
+            </div>
+            <div class="shop-wallet">
+              <div id="inventory-wallet">◆ 0 runas</div>
+              <div id="inventory-hp">100/100</div>
+            </div>
+          </div>
+          <div class="inventory-body">
+            <div id="inventory-grid"></div>
+            <aside id="inventory-detail"></aside>
+          </div>
+          <div id="inventory-stats"></div>
+          <div class="shop-foot">
+            <span>Flechas/1-5 elegir · Enter usar · Q/F consumibles</span>
+            <button id="inventory-close" type="button">Cerrar · Esc</button>
           </div>
         </div>
       </section>

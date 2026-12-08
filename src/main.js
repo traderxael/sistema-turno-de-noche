@@ -31,6 +31,14 @@ const shopCoins = document.getElementById('shop-coins');
 const shopInventory = document.getElementById('shop-inventory');
 const shopItems = document.getElementById('shop-items');
 const shopCloseBtn = document.getElementById('shop-close');
+const inventoryEl = document.getElementById('inventory');
+const inventoryGrid = document.getElementById('inventory-grid');
+const inventoryDetail = document.getElementById('inventory-detail');
+const inventoryStats = document.getElementById('inventory-stats');
+const inventoryWallet = document.getElementById('inventory-wallet');
+const inventoryHp = document.getElementById('inventory-hp');
+const inventoryCloseBtn = document.getElementById('inventory-close');
+const inventoryButton = document.getElementById('inventory-button');
 
 const clamp = THREE.MathUtils.clamp;
 const lerp = THREE.MathUtils.lerp;
@@ -114,6 +122,8 @@ let shopStock = { ...STOCK_CAPS };
 let shopLevels = { blade: 0, boots: 0, guard: 0, vitality: 0 };
 let currentShopNpc = null;
 let plazaCat = null;
+let inventorySelected = 0;
+let inventoryEntriesCache = [];
 
 const input = { keys: new Set(), attackQueued: false, dashQueued: false, interactQueued: false };
 let dialogue = null;
@@ -849,14 +859,14 @@ function applyShopUpgrade(key) {
 
 function useConsumable(kind) {
   const def = ITEM_DEFS[kind];
-  if (!def || state.mode !== 'play') return;
+  if (!def || !(state.mode === 'play' || state.mode === 'inventory')) return false;
   if ((player.inventory[kind] || 0) <= 0) {
     showSystemMessage(kind === 'potion' ? 'No tenés pociones. Comprá en la plaza (Q)' : 'No tenés pan. Nieves vende en la plaza (F)');
-    return;
+    return false;
   }
   if (player.hp >= player.maxHp) {
     showSystemMessage('Ya estás al máximo de vida');
-    return;
+    return false;
   }
   player.inventory[kind]--;
   player.hp = Math.min(player.maxHp, player.hp + def.heal);
@@ -865,6 +875,7 @@ function useConsumable(kind) {
   sfx.heal();
   updateHud();
   saveProgress();
+  return true;
 }
 
 function getShopOffers(npc) {
@@ -1004,6 +1015,136 @@ function closeShop() {
   updateHud();
   saveProgress();
 }
+
+function getInventoryEntries() {
+  return [
+    {
+      id: 'potion', kind: 'consumable', icon: '🧪', name: 'Poción lunar', count: player.inventory.potion,
+      desc: 'Cura 45 de vida al instante.',
+      detail: 'Una botella de vidrio azul que huele a tormenta y menta. Uso rápido con Q, también desde este inventario.',
+      actionLabel: 'Usar poción · Q'
+    },
+    {
+      id: 'bread', kind: 'consumable', icon: '🍞', name: 'Pan de ceniza', count: player.inventory.bread,
+      desc: 'Cura 25 de vida al instante.',
+      detail: 'El pan de Nieves: tibio por dentro, frío como Vharen por fuera. Uso rápido con F.',
+      actionLabel: 'Comer pan · F'
+    },
+    {
+      id: 'essence', kind: 'material', icon: '◆', name: 'Esencia de sombra', count: player.inventory.essence,
+      desc: 'Material que sueltan las sombras de la grieta.',
+      detail: 'Tomás la compra a buen precio. Ulises paga más... y también vende más caro todo lo demás.',
+      actionLabel: 'Vender en la plaza'
+    },
+    {
+      id: 'fragment', kind: 'quest', icon: '✦', name: state.fragmentTaken ? 'Recuerdo recuperado' : 'Recuerdo perdido',
+      count: state.fragmentTaken ? 1 : 0,
+      desc: state.fragmentTaken ? 'Un fragmento de memoria vuelve a ser tuyo.' : 'Todavía no recuperaste el recuerdo de la grieta.',
+      detail: state.fragmentTaken
+        ? 'Te devuelve un pedazo de tu mundo: el ruido de Madrid, la risa de Nico. No lo vendas. Nunca.'
+        : 'Completá la prueba de Kael: derrotá las sombras y recuperá el fragmento brillante al noroeste.',
+      actionLabel: ''
+    },
+    {
+      id: 'dash', kind: 'quest', icon: '⟫', name: player.hasDash ? 'Dash de Kael' : 'Sin dash', count: player.hasDash ? 1 : 0,
+      desc: player.hasDash ? 'Esquivá con Espacio en el momento justo.' : 'Hablá con Kael junto a la fuente para desbloquearlo.',
+      detail: player.hasDash
+        ? 'Un paso fuera del peligro: breve invulnerabilidad y estela fantasma. Recarga en el HUD.'
+        : 'Kael guarda esta salida desde hace veinte años. Hablá con él junto a la fuente.',
+      actionLabel: ''
+    }
+  ];
+}
+
+function renderInventory() {
+  if (!inventoryEl) return;
+  const entries = getInventoryEntries();
+  inventoryEntriesCache = entries;
+  inventorySelected = clamp(inventorySelected, 0, Math.max(0, entries.length - 1));
+  if (inventoryWallet) inventoryWallet.textContent = `◆ ${player.coins} runas`;
+  if (inventoryHp) inventoryHp.textContent = `${Math.max(0, Math.ceil(player.hp))}/${player.maxHp} HP · Nv ${player.level}`;
+  inventoryGrid.innerHTML = '';
+  entries.forEach((entry, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `inventory-item${idx === inventorySelected ? ' selected' : ''}${entry.count <= 0 ? ' empty' : ''}`;
+    btn.innerHTML = `
+      <span class="inv-icon">${entry.icon}</span>
+      <span class="inv-name">${entry.name}</span>
+      <span class="inv-count">x${entry.count}</span>`;
+    btn.addEventListener('click', () => { inventorySelected = idx; renderInventory(); });
+    inventoryGrid.appendChild(btn);
+  });
+
+  const selected = entries[inventorySelected];
+  if (selected) {
+    const canUse = selected.kind === 'consumable' && selected.count > 0 && player.hp < player.maxHp;
+    const actionBtn = selected.kind === 'consumable'
+      ? `<button type="button" class="inv-use-btn" id="inv-use-btn" ${selected.count <= 0 || player.hp >= player.maxHp ? 'disabled' : ''}>${selected.count <= 0 ? 'Sin stock' : player.hp >= player.maxHp ? 'Vida llena' : selected.actionLabel}</button>`
+      : selected.kind === 'material'
+        ? `<button type="button" class="inv-use-btn" id="inv-use-btn">Ver dónde vender</button>`
+        : '';
+    inventoryDetail.innerHTML = `
+      <h3>${selected.icon} ${selected.name} <span style="color:#ffd166">x${selected.count}</span></h3>
+      <p>${selected.desc}</p>
+      <p>${selected.detail}</p>
+      ${actionBtn}`;
+    const useBtn = inventoryDetail.querySelector('#inv-use-btn');
+    if (useBtn) useBtn.addEventListener('click', useSelectedInventory);
+  }
+
+  const damage = Math.round(13 + player.level * 2 + player.damageBonus);
+  const chips = [
+    `Nivel ${player.level} · XP ${player.xp}/${player.xpNext}`,
+    `Runas ◆ ${player.coins}`,
+    `Daño base ${damage} · combo x1.55`,
+    `Velocidad +${Math.round((player.speedMul - 1) * 100)}%`,
+    `Robo de vida ${Math.round(player.lifesteal * 100)}%`,
+    `Guardia +${player.invulnBonus.toFixed(2)}s`,
+    `Tienda: filo ${shopLevels.blade}/3 · botas ${shopLevels.boots}/3 · guardia ${shopLevels.guard}/3 · amuleto ${shopLevels.vitality}/2`
+  ];
+  inventoryStats.innerHTML = chips.map((c) => `<span class="inv-chip">${c}</span>`).join('');
+}
+
+function openInventory() {
+  if (state.mode !== 'play') return;
+  state.mode = 'inventory';
+  inventoryEl.hidden = false;
+  input.keys.clear();
+  inventorySelected = clamp(inventorySelected, 0, 4);
+  renderInventory();
+  sfx.talk();
+}
+
+function closeInventory() {
+  if (!inventoryEl) return;
+  inventoryEl.hidden = true;
+  input.keys.clear();
+  state.mode = 'play';
+  updateHud();
+}
+
+function useSelectedInventory() {
+  if (state.mode !== 'inventory') return;
+  const entry = inventoryEntriesCache[inventorySelected] || getInventoryEntries()[inventorySelected];
+  if (!entry) return;
+  if (entry.kind === 'consumable') {
+    if (useConsumable(entry.id)) renderInventory();
+  } else if (entry.kind === 'material') {
+    closeInventory();
+    showSystemMessage('Vendé esencias con Tomás o Ulises en los puestos de la plaza');
+  }
+}
+
+function updateInventorySelection(delta) {
+  const count = getInventoryEntries().length;
+  inventorySelected = (inventorySelected + delta + count) % count;
+  renderInventory();
+}
+
+if (inventoryCloseBtn) inventoryCloseBtn.addEventListener('click', closeInventory);
+if (inventoryButton) inventoryButton.addEventListener('click', () => { if (state.mode === 'play') openInventory(); });
+if (walletLabel) walletLabel.addEventListener('click', () => { if (state.mode === 'play') openInventory(); });
 
 function updateEconomy(dt) {
   state.marketTimer += dt;
@@ -1785,7 +1926,7 @@ function projectFloatTexts() {
 
 function onKeyDown(e) {
   ensureAudio();
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   input.keys.add(e.code);
   if (e.repeat) return;
 
@@ -1797,6 +1938,17 @@ function onKeyDown(e) {
   if (e.code === 'KeyR') {
     try { localStorage.removeItem(SAVE_KEY); } catch {}
     location.reload();
+    return;
+  }
+  if (state.mode === 'inventory') {
+    if (e.code === 'Escape' || e.code === 'KeyI' || e.code === 'Tab') { closeInventory(); return; }
+    if (e.code === 'ArrowRight' || e.code === 'ArrowDown') { updateInventorySelection(1); return; }
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') { updateInventorySelection(-1); return; }
+    if (e.code === 'Enter' || e.code === 'KeyE') { useSelectedInventory(); return; }
+    if (e.code === 'KeyQ') { if (useConsumable('potion')) renderInventory(); return; }
+    if (e.code === 'KeyF') { if (useConsumable('bread')) renderInventory(); return; }
+    const invIdx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+    if (invIdx >= 0) { inventorySelected = invIdx; renderInventory(); }
     return;
   }
   if (state.mode === 'shop') {
@@ -1815,6 +1967,7 @@ function onKeyDown(e) {
     return;
   }
   if (state.mode !== 'play') return;
+  if (e.code === 'KeyI' || e.code === 'Tab') { openInventory(); return; }
   if (e.code === 'Space') tryDash();
   if (e.code === 'KeyJ') tryAttack();
   if (e.code === 'KeyQ') useConsumable('potion');
@@ -1875,7 +2028,7 @@ function animate() {
     updateFragment(dt);
     updateOrbsAndParticles(dt);
     if (player.dashCd <= 0.01 || player.dashCd > 1.34) updateHud();
-  } else if (state.mode === 'shop') {
+  } else if (state.mode === 'shop' || state.mode === 'inventory') {
     updateAvatarMixers(player.group.userData.avatar, dt);
     for (const npc of npcs) updateAvatarMixers(npc.avatar, dt);
   } else {
@@ -1919,10 +2072,11 @@ async function init() {
     refreshQuestUI();
     updateHud();
     state.mode = 'play';
+    if (new URLSearchParams(window.location.search).has('inventory')) openInventory();
     loading.classList.add('done');
     setTimeout(() => loading.remove(), 450);
     showSystemMessage(player.hasDash ? 'Bienvenida de nuevo a Vharen' : 'Llegá a la fuente y buscá a Kael');
-    window.__gameSlice = { scene, camera, player, enemies, npcs, state, renderer, addCoins, useConsumable, openShop, closeShop, getShopOffers, handleShopAction, plazaCat: () => plazaCat };
+    window.__gameSlice = { scene, camera, player, enemies, npcs, state, renderer, addCoins, useConsumable, openShop, closeShop, getShopOffers, handleShopAction, openInventory, closeInventory, renderInventory, getInventoryEntries, plazaCat: () => plazaCat };
     animate();
   } catch (err) {
     console.error(err);

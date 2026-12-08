@@ -37,7 +37,18 @@ body { font-family: "VT323", monospace; color: var(--text); }
 .bar b { position: absolute; inset: 2px auto auto 7px; font-family: "Press Start 2P", monospace; font-size: 8px; text-shadow: 0 1px 0 #000; }
 .dash-ready { margin-top: 7px; font-size: 18px; line-height: 1; color: #7fe8a0; }
 .dash-ready.cooling { color: var(--muted); }
-#wallet-label { margin-top: 5px; font-size: 19px; line-height: 1.05; color: var(--gold); }
+#wallet-label { margin-top: 5px; font-size: 19px; line-height: 1.05; color: var(--gold); cursor: pointer; }
+#inventory-button {
+  margin-top: 7px;
+  padding: 6px 10px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  color: #06101f;
+  background: var(--blue);
+  border: 0;
+  cursor: pointer;
+}
+#inventory-button:hover { background: var(--blue-bright); }
 
 #quest-panel { top: 16px; right: 16px; width: min(340px, calc(100vw - 32px)); }
 .panel-title { font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--gold); margin-bottom: 8px; }
@@ -46,7 +57,7 @@ body { font-family: "VT323", monospace; color: var(--text); }
 
 #system-message {
   position: absolute;
-  z-index: 20;
+  z-index: 60;
   top: 16px;
   left: 50%;
   transform: translate(-50%, -8px);
@@ -192,6 +203,79 @@ body { font-family: "VT323", monospace; color: var(--text); }
 .shop-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 14px; font-size: 18px; color: var(--muted); }
 #shop-close { padding: 8px 12px; font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--blue-bright); background: transparent; border: 1px solid var(--panel-border); cursor: pointer; }
 
+#inventory {
+  position: absolute;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(2, 3, 10, 0.62);
+}
+.inventory-card {
+  width: min(920px, calc(100vw - 32px));
+  max-height: calc(100vh - 36px);
+  overflow: auto;
+  padding: 18px;
+  background: rgba(7, 13, 32, 0.97);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+}
+#inventory-title { font-family: "Press Start 2P", monospace; font-size: 13px; color: #fff; }
+#inventory-subtitle { font-size: 20px; color: var(--muted); margin-top: 4px; }
+#inventory-wallet { font-family: "Press Start 2P", monospace; font-size: 10px; color: var(--gold); }
+#inventory-hp { font-size: 19px; color: #ff8a9a; margin-top: 5px; }
+.inventory-body { display: grid; grid-template-columns: 1.65fr 1fr; gap: 14px; align-items: start; }
+#inventory-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.inventory-item {
+  position: relative;
+  min-height: 118px;
+  padding: 12px;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text);
+  background: rgba(18, 28, 56, 0.88);
+  border: 1px solid rgba(111, 183, 255, 0.32);
+  cursor: pointer;
+}
+.inventory-item.selected { outline: 2px solid var(--gold); background: rgba(28, 42, 78, 0.98); }
+.inventory-item.empty { opacity: 0.48; }
+.inventory-item .inv-icon { display: block; font-size: 32px; margin-bottom: 7px; }
+.inventory-item .inv-name { display: block; font-size: 21px; line-height: 1.02; color: #fff; }
+.inventory-item .inv-count {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 26px;
+  padding: 2px 6px;
+  text-align: center;
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  color: #06101f;
+  background: var(--gold);
+}
+#inventory-detail {
+  min-height: 210px;
+  padding: 14px;
+  background: rgba(10, 18, 42, 0.92);
+  border: 1px solid rgba(111, 183, 255, 0.35);
+}
+#inventory-detail h3 { margin: 0 0 8px; font-size: 27px; line-height: 1; color: #fff; }
+#inventory-detail p { margin: 0 0 10px; font-size: 20px; line-height: 1.12; color: var(--muted); }
+.inv-use-btn {
+  padding: 9px 12px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  color: #06101f;
+  background: var(--gold);
+  border: 0;
+  cursor: pointer;
+}
+.inv-use-btn:disabled { background: #46536b; color: #aab6c8; cursor: not-allowed; }
+#inventory-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.inv-chip { padding: 6px 10px; font-size: 18px; color: var(--blue-bright); background: rgba(18, 28, 56, 0.85); border: 1px solid rgba(111, 183, 255, 0.3); }
+#inventory-close { padding: 8px 12px; font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--blue-bright); background: transparent; border: 1px solid var(--panel-border); cursor: pointer; }
+
 #loading {
   position: absolute;
   z-index: 50;
@@ -213,4 +297,6 @@ body { font-family: "VT323", monospace; color: var(--text); }
   #quest-panel { top: auto; bottom: 74px; right: 12px; width: 250px; }
   #boss-hint { display: none; }
   #dialogue-text { font-size: 23px; }
+  .inventory-body { grid-template-columns: 1fr; }
+  #inventory-grid { grid-template-columns: repeat(2, 1fr); }
 }
