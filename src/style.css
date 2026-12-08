@@ -37,6 +37,7 @@ body { font-family: "VT323", monospace; color: var(--text); }
 .bar b { position: absolute; inset: 2px auto auto 7px; font-family: "Press Start 2P", monospace; font-size: 8px; text-shadow: 0 1px 0 #000; }
 .dash-ready { margin-top: 7px; font-size: 18px; line-height: 1; color: #7fe8a0; }
 .dash-ready.cooling { color: var(--muted); }
+#wallet-label { margin-top: 5px; font-size: 19px; line-height: 1.05; color: var(--gold); }
 
 #quest-panel { top: 16px; right: 16px; width: min(340px, calc(100vw - 32px)); }
 .panel-title { font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--gold); margin-bottom: 8px; }
@@ -137,6 +138,59 @@ body { font-family: "VT323", monospace; color: var(--text); }
 .upgrade-card .name { display: block; font-family: "Press Start 2P", monospace; font-size: 10px; line-height: 1.5; margin-bottom: 10px; }
 .upgrade-card .desc { display: block; font-size: 21px; color: var(--muted); line-height: 1.1; }
 .upgrade-card .key { display: inline-block; margin-top: 14px; padding: 2px 8px; color: #06101f; background: var(--blue); font-family: "Press Start 2P", monospace; font-size: 9px; }
+
+#shop {
+  position: absolute;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(2, 3, 10, 0.62);
+}
+.shop-card {
+  width: min(740px, calc(100vw - 32px));
+  max-height: calc(100vh - 36px);
+  overflow: auto;
+  padding: 18px;
+  background: rgba(7, 13, 32, 0.97);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+}
+.shop-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; margin-bottom: 14px; }
+#shop-title { font-family: "Press Start 2P", monospace; font-size: 13px; color: #fff; }
+#shop-role { font-size: 20px; color: var(--muted); margin-top: 4px; }
+.shop-wallet { text-align: right; }
+#shop-coins { font-family: "Press Start 2P", monospace; font-size: 10px; color: var(--gold); }
+#shop-inventory { font-size: 19px; color: var(--blue-bright); margin-top: 5px; }
+#shop-items { display: grid; gap: 9px; }
+.shop-row {
+  display: grid;
+  grid-template-columns: 42px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: rgba(18, 28, 56, 0.85);
+  border: 1px solid rgba(111, 183, 255, 0.28);
+}
+.shop-row .shop-icon { font-size: 30px; text-align: center; color: var(--gold); }
+.shop-row .shop-name { display: block; font-size: 23px; line-height: 1; color: #fff; }
+.shop-row .shop-desc { display: block; font-size: 18px; line-height: 1.05; color: var(--muted); margin-top: 2px; }
+.shop-btn {
+  min-width: 132px;
+  padding: 9px 12px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  line-height: 1.45;
+  color: #06101f;
+  background: var(--gold);
+  border: 0;
+  cursor: pointer;
+}
+.shop-btn.sell { background: #7fe8a0; }
+.shop-btn:disabled { background: #46536b; color: #aab6c8; cursor: not-allowed; }
+.shop-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 14px; font-size: 18px; color: var(--muted); }
+#shop-close { padding: 8px 12px; font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--blue-bright); background: transparent; border: 1px solid var(--panel-border); cursor: pointer; }
 
 #loading {
   position: absolute;

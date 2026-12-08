@@ -23,6 +23,14 @@ const dialogueSpeaker = document.getElementById('dialogue-speaker');
 const dialogueText = document.getElementById('dialogue-text');
 const levelupEl = document.getElementById('levelup');
 const upgradeOptions = document.getElementById('upgrade-options');
+const walletLabel = document.getElementById('wallet-label');
+const shopEl = document.getElementById('shop');
+const shopTitle = document.getElementById('shop-title');
+const shopRole = document.getElementById('shop-role');
+const shopCoins = document.getElementById('shop-coins');
+const shopInventory = document.getElementById('shop-inventory');
+const shopItems = document.getElementById('shop-items');
+const shopCloseBtn = document.getElementById('shop-close');
 
 const clamp = THREE.MathUtils.clamp;
 const lerp = THREE.MathUtils.lerp;
@@ -45,7 +53,7 @@ const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerH
 camera.position.set(0, 17, 27);
 
 const state = {
-  mode: 'loading', // loading | play | dialogue | levelup | dead
+  mode: 'loading', // loading | play | dialogue | levelup | shop
   time: 0,
   shake: 0,
   hitStop: 0,
@@ -53,7 +61,10 @@ const state = {
   questStage: 0,
   shadowsDefeated: 0,
   fragmentTaken: false,
-  pendingLevelUps: 0
+  pendingLevelUps: 0,
+  marketTimer: 0,
+  marketMinute: 0,
+  metBruno: false
 };
 
 const player = {
@@ -78,6 +89,9 @@ const player = {
   invuln: 0,
   hasDash: false,
   lifesteal: 0,
+  invulnBonus: 0,
+  coins: 30,
+  inventory: { potion: 0, bread: 1, essence: 0 },
   walkPhase: 0
 };
 player.group.position.copy(player.pos);
@@ -89,6 +103,17 @@ const particles = [];
 const floatTexts = [];
 const npcs = [];
 const updatables = [];
+
+const ITEM_DEFS = {
+  potion: { name: 'Poción lunar', icon: '🧪', heal: 45, desc: 'Cura 45 de vida · Q' },
+  bread: { name: 'Pan de ceniza', icon: '🍞', heal: 25, desc: 'Cura 25 de vida · F' },
+  essence: { name: 'Esencia de sombra', icon: '◆', heal: 0, desc: 'Vendela a Tomás u Ulises' }
+};
+const STOCK_CAPS = { tomasPotion: 4, tomasBread: 5, nievesBread: 7, nievesPotion: 2, ulisesPotion: 2 };
+let shopStock = { ...STOCK_CAPS };
+let shopLevels = { blade: 0, boots: 0, guard: 0, vitality: 0 };
+let currentShopNpc = null;
+let plazaCat = null;
 
 const input = { keys: new Set(), attackQueued: false, dashQueued: false, interactQueued: false };
 let dialogue = null;
@@ -154,6 +179,8 @@ const sfx = {
   hurt() { playTone(120, 0.13, 'sawtooth', 0.2, -60); },
   dash() { playNoise(0.15, 0.14, 520); },
   pickup() { playTone(660, 0.07, 'sine', 0.14); setTimeout(() => playTone(990, 0.09, 'sine', 0.12), 55); },
+  heal() { [392, 523, 659].forEach((f, i) => setTimeout(() => playTone(f, 0.12, 'sine', 0.14), i * 65)); },
+  coin() { playTone(880, 0.06, 'triangle', 0.16); setTimeout(() => playTone(1318, 0.09, 'triangle', 0.13), 45); },
   levelup() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 0.16, 'triangle', 0.16), i * 90)); },
   talk() { playTone(430 + Math.random() * 90, 0.03, 'square', 0.05); }
 };
@@ -442,6 +469,66 @@ function createBarrels(x, z) {
   addCollider(x, z, 0.85);
 }
 
+function createBench(x, z, rotY = 0) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = rotY;
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 0.55), mat(0x4a3421, { roughness: 0.95 }));
+  seat.position.y = 0.48;
+  seat.castShadow = seat.receiveShadow = true;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.12), mat(0x3a2819, { roughness: 0.95 }));
+  back.position.set(0, 0.82, -0.26);
+  back.castShadow = true;
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.5), mat(0x241a12));
+  legL.position.set(-0.8, 0.24, 0);
+  const legR = legL.clone();
+  legR.position.x = 0.8;
+  group.add(seat, back, legL, legR);
+  scene.add(group);
+  addCollider(x, z, 0.85);
+}
+
+function createMarketStall(x, z, rotY, colorA = 0x8a4a3a, colorB = 0xd9a35e, goodsColor = 0xffca7a) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = rotY;
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.95, 1.15), mat(0x3a2a1c, { roughness: 0.95 }));
+  counter.position.y = 0.48;
+  counter.castShadow = counter.receiveShadow = true;
+  group.add(counter);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.12, 1.35), mat(0x54402a, { roughness: 0.9 }));
+  top.position.y = 1.0;
+  top.castShadow = true;
+  group.add(top);
+  [-1.45, 1.45].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.7, 8), mat(0x241a12));
+    post.position.set(px, 1.35, -0.45);
+    post.castShadow = true;
+    group.add(post);
+  });
+  for (let i = 0; i < 6; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 1.9), mat(i % 2 ? colorA : colorB, { roughness: 0.85 }));
+    stripe.position.set(-1.48 + i * 0.59, 2.62, 0.08);
+    stripe.rotation.x = 0.22;
+    stripe.castShadow = true;
+    group.add(stripe);
+  }
+  const goodsMat = new THREE.MeshStandardMaterial({ color: goodsColor, emissive: goodsColor, emissiveIntensity: 0.35, roughness: 0.55 });
+  for (let i = 0; i < 7; i++) {
+    const item = new THREE.Mesh(new THREE.SphereGeometry(rand(0.13, 0.22), 10, 8), goodsMat);
+    item.position.set(rand(-1.35, 1.35), 1.18, rand(-0.32, 0.38));
+    item.castShadow = true;
+    group.add(item);
+  }
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.55, 0.72), mat(0x4a3421, { roughness: 0.95 }));
+  crate.position.set(1.85, 0.28, 0.25);
+  crate.castShadow = crate.receiveShadow = true;
+  group.add(crate);
+  scene.add(group);
+  addCollider(x, z, 1.35);
+  return group;
+}
+
 function buildFountain() {
   const group = new THREE.Group();
   group.position.set(0, 0, -6);
@@ -502,6 +589,15 @@ function buildPlaza() {
   [[-12, -18], [12, -18], [-14, 6], [14, 6], [-8, 18], [9, 20]].forEach(([x, z], i) => createLantern(x, z, i % 2 === 0));
   [[-20, -2], [21, -3], [-19, 16], [20, 17], [-5, -25], [7, -26]].forEach(([x, z]) => createTree(x, z, rand(0.9, 1.25)));
   createCrate(-17, 2, 0.4); createCrate(18, 9, -0.3); createBarrels(16, -12); createBarrels(-15, -20);
+
+  // puestos con vida comercial + bancos alrededor de la fuente
+  createMarketStall(-10, 4, 1.05, 0x8a4a3a, 0xd9c9a8, 0xff9a6a);   // Tomás
+  createMarketStall(10, 4, -1.05, 0x4a7a3a, 0xe8d9a0, 0xffca7a);   // Nieves (panadería)
+  createMarketStall(12, -4, -1.5, 0x3a3f55, 0x8a8f9a, 0x9fd0ff);   // Ovidio (forja)
+  createMarketStall(-11, -5, 1.5, 0x5a2a4a, 0xb26bff, 0xbfe0ff);  // Ulises (anticuario)
+  createBench(0, 2.5, Math.PI);
+  createBench(8, -12, -0.7);
+  createBench(-8, -12, 0.7);
 
   // faroles flotantes
   for (let i = 0; i < 14; i++) {
@@ -724,11 +820,217 @@ const UPGRADES = [
   { icon: '❖', name: 'Sed de Tormenta', desc: '+12% robo de vida', apply: () => { player.lifesteal = Math.min(0.45, player.lifesteal + 0.12); } }
 ];
 
+function marketFactor(seed = 0) {
+  const tick = Math.floor(state.time / 60) + seed * 17;
+  const x = Math.sin(tick * 127.1 + 311.7) * 43758.5453;
+  return 0.85 + (x - Math.floor(x)) * 0.35;
+}
+
+function priceFor(base, seed = 0) {
+  return Math.max(1, Math.round(base * marketFactor(seed)));
+}
+
+function addCoins(amount, worldPos = null, announce = false) {
+  player.coins = Math.max(0, Math.floor(player.coins + amount));
+  if (announce && worldPos) spawnFloatText(new THREE.Vector3(worldPos.x, 2.45, worldPos.z), `+${amount} runas`, '#ffd166');
+  updateHud();
+}
+
+function inventorySummary() {
+  return `🧪 ${player.inventory.potion} · 🍞 ${player.inventory.bread} · ◆ ${player.inventory.essence}`;
+}
+
+function applyShopUpgrade(key) {
+  if (key === 'blade') player.damageBonus += 3;
+  if (key === 'boots') player.speedMul *= 1.05;
+  if (key === 'guard') player.invulnBonus += 0.12;
+  if (key === 'vitality') { player.maxHp += 20; player.hp = Math.min(player.maxHp, player.hp + 20); }
+}
+
+function useConsumable(kind) {
+  const def = ITEM_DEFS[kind];
+  if (!def || state.mode !== 'play') return;
+  if ((player.inventory[kind] || 0) <= 0) {
+    showSystemMessage(kind === 'potion' ? 'No tenés pociones. Comprá en la plaza (Q)' : 'No tenés pan. Nieves vende en la plaza (F)');
+    return;
+  }
+  if (player.hp >= player.maxHp) {
+    showSystemMessage('Ya estás al máximo de vida');
+    return;
+  }
+  player.inventory[kind]--;
+  player.hp = Math.min(player.maxHp, player.hp + def.heal);
+  spawnFloatText(new THREE.Vector3(player.pos.x, 2.35, player.pos.z), `+${def.heal}`, '#7fe8a0');
+  spawnParticleBurst(new THREE.Vector3(player.pos.x, 0.8, player.pos.z), 0x7fe8a0, 12, 2.2);
+  sfx.heal();
+  updateHud();
+  saveProgress();
+}
+
+function getShopOffers(npc) {
+  const essenceCount = player.inventory.essence;
+  const sellEssence = (base, seed) => ({
+    kind: 'sellItem', item: 'essence', icon: '◆', title: 'Vender esencia de sombra',
+    desc: `Tenés ${essenceCount}. Precio fluctuante del mercado`,
+    price: priceFor(base, seed), cta: 'Vender',
+    disabled: essenceCount <= 0, disabledText: 'Sin esencias'
+  });
+  const buyItem = (item, base, seed, stockKey, merchantName) => {
+    const stock = stockKey ? (shopStock[stockKey] ?? 0) : 99;
+    const price = priceFor(base, seed);
+    return {
+      kind: 'buyItem', item, stockKey, icon: ITEM_DEFS[item].icon, title: ITEM_DEFS[item].name,
+      desc: `${ITEM_DEFS[item].desc} · Stock ${stock}${stockKey ? '' : ''}`,
+      price, cta: 'Comprar',
+      disabled: player.coins < price || stock <= 0,
+      disabledText: stock <= 0 ? 'Sin stock' : 'Sin runas'
+    };
+  };
+  const buyUpgrade = (key, cap, base, seed, title, descFn) => {
+    const level = shopLevels[key] || 0;
+    const price = priceFor(base + level * 60, seed);
+    return {
+      kind: 'buyUpgrade', upgrade: key, icon: key === 'blade' ? '⚔' : key === 'boots' ? '➤' : key === 'guard' ? '◌' : '♥',
+      title, desc: `${descFn(level)} · Nivel ${level}/${cap}`,
+      price, cta: 'Mejorar', disabled: level >= cap || player.coins < price,
+      disabledText: level >= cap ? 'Al máximo' : 'Sin runas'
+    };
+  };
+
+  switch (npc.id) {
+    case 'tomas':
+      return [
+        buyItem('potion', 38, 1, 'tomasPotion', npc.name),
+        buyItem('bread', 20, 2, 'tomasBread', npc.name),
+        sellEssence(16, 3)
+      ];
+    case 'nieves':
+      return [
+        buyItem('bread', 15, 4, 'nievesBread', npc.name),
+        buyItem('potion', 42, 5, 'nievesPotion', npc.name),
+        sellEssence(14, 6)
+      ];
+    case 'ovidio':
+      return [
+        buyUpgrade('blade', 3, 110, 7, 'Filo de hierro lunar', () => '+3 de daño permanente'),
+        buyUpgrade('boots', 3, 90, 8, 'Botas de viento', () => '+5% de velocidad permanente'),
+        buyUpgrade('guard', 3, 100, 9, 'Guardia de eco', () => '+0.12s de invulnerabilidad al recibir daño')
+      ];
+    case 'ulises':
+      return [
+        buyItem('potion', 56, 10, 'ulisesPotion', npc.name),
+        sellEssence(25, 11),
+        buyUpgrade('vitality', 2, 150, 12, 'Amuleto de memoria', () => '+20 vida máxima y cura 20')
+      ];
+    default:
+      return [];
+  }
+}
+
+function renderShop() {
+  if (!currentShopNpc) return;
+  shopTitle.textContent = currentShopNpc.name;
+  shopRole.textContent = currentShopNpc.role || 'Puesto de la plaza';
+  shopCoins.textContent = `◆ ${player.coins} runas`;
+  shopInventory.textContent = inventorySummary();
+  shopItems.innerHTML = '';
+  const offers = getShopOffers(currentShopNpc);
+  offers.forEach((offer, idx) => {
+    const row = document.createElement('div');
+    row.className = 'shop-row';
+    const btnLabel = offer.disabled ? `${offer.disabledText}` : `${offer.cta} · ${offer.price} ◆`;
+    row.innerHTML = `
+      <div class="shop-icon">${offer.icon}</div>
+      <div><span class="shop-name">${idx + 1}. ${offer.title}</span><span class="shop-desc">${offer.desc}</span></div>
+      <button type="button" class="shop-btn ${offer.kind === 'sellItem' ? 'sell' : ''}" ${offer.disabled ? 'disabled' : ''}>${btnLabel}</button>`;
+    const btn = row.querySelector('button');
+    btn.addEventListener('click', () => handleShopAction(idx));
+    shopItems.appendChild(row);
+  });
+}
+
+function afterEconomyChange() {
+  updateHud();
+  saveProgress();
+  if (currentShopNpc) renderShop();
+}
+
+function handleShopAction(index) {
+  if (!currentShopNpc || state.mode !== 'shop') return;
+  const offers = getShopOffers(currentShopNpc);
+  const offer = offers[index];
+  if (!offer || offer.disabled) return;
+  if (player.coins < offer.price) {
+    showSystemMessage('No tenés runas suficientes');
+    return;
+  }
+  if (offer.kind === 'buyItem') {
+    if (offer.stockKey) {
+      if ((shopStock[offer.stockKey] || 0) <= 0) { showSystemMessage('Sin stock por ahora'); return; }
+      shopStock[offer.stockKey]--;
+    }
+    player.coins -= offer.price;
+    player.inventory[offer.item] = (player.inventory[offer.item] || 0) + 1;
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), `+1 ${ITEM_DEFS[offer.item].name}`, '#ffd166');
+  } else if (offer.kind === 'sellItem') {
+    if ((player.inventory[offer.item] || 0) <= 0) { showSystemMessage('No tenés esencias para vender'); return; }
+    player.inventory[offer.item]--;
+    player.coins += offer.price;
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), `+${offer.price} runas`, '#ffd166');
+  } else if (offer.kind === 'buyUpgrade') {
+    player.coins -= offer.price;
+    shopLevels[offer.upgrade] = (shopLevels[offer.upgrade] || 0) + 1;
+    applyShopUpgrade(offer.upgrade);
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), '¡Mejora instalada!', '#7fb2ff');
+  }
+  sfx.coin();
+  afterEconomyChange();
+}
+
+function openShop(npc) {
+  currentShopNpc = npc;
+  state.mode = 'shop';
+  shopEl.hidden = false;
+  input.keys.clear();
+  renderShop();
+  sfx.talk();
+}
+
+function closeShop() {
+  shopEl.hidden = true;
+  currentShopNpc = null;
+  input.keys.clear();
+  state.mode = 'play';
+  updateHud();
+  saveProgress();
+}
+
+function updateEconomy(dt) {
+  state.marketTimer += dt;
+  const minute = Math.floor(state.time / 60);
+  if (minute !== state.marketMinute) {
+    state.marketMinute = minute;
+    if (state.mode === 'shop') renderShop();
+  }
+  if (state.marketTimer >= 90) {
+    state.marketTimer = 0;
+    shopStock = { ...STOCK_CAPS };
+    if (state.mode === 'play') showSystemMessage('Los puestos repusieron stock · los precios se movieron');
+    if (state.mode === 'shop') renderShop();
+    saveProgress();
+  }
+}
+
+if (shopCloseBtn) shopCloseBtn.addEventListener('click', closeShop);
+
 function saveProgress() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       hp: player.hp, maxHp: player.maxHp, level: player.level, xp: player.xp, xpNext: player.xpNext,
-      hasDash: player.hasDash, questStage: state.questStage, fragmentTaken: state.fragmentTaken, shadowsDefeated: state.shadowsDefeated
+      hasDash: player.hasDash, questStage: state.questStage, fragmentTaken: state.fragmentTaken, shadowsDefeated: state.shadowsDefeated,
+      coins: player.coins, inventory: player.inventory, shopStock, shopLevels,
+      damageBonus: player.damageBonus, speedMul: player.speedMul, lifesteal: player.lifesteal, invulnBonus: player.invulnBonus,
+      metBruno: state.metBruno
     }));
   } catch {}
 }
@@ -740,8 +1042,17 @@ function loadProgress() {
     const s = JSON.parse(raw);
     Object.assign(player, {
       hp: s.hp ?? 100, maxHp: s.maxHp ?? 100, level: s.level ?? 1, xp: s.xp ?? 0,
-      xpNext: s.xpNext ?? 30, hasDash: !!s.hasDash
+      xpNext: s.xpNext ?? 30, hasDash: !!s.hasDash,
+      coins: s.coins ?? player.coins,
+      inventory: { ...player.inventory, ...(s.inventory || {}) },
+      damageBonus: s.damageBonus ?? player.damageBonus,
+      speedMul: s.speedMul ?? player.speedMul,
+      lifesteal: s.lifesteal ?? player.lifesteal,
+      invulnBonus: s.invulnBonus ?? player.invulnBonus
     });
+    if (s.shopStock) shopStock = { ...STOCK_CAPS, ...s.shopStock };
+    if (s.shopLevels) shopLevels = { ...shopLevels, ...s.shopLevels };
+    state.metBruno = !!s.metBruno;
     state.questStage = s.questStage ?? 0;
     state.fragmentTaken = !!s.fragmentTaken;
     state.shadowsDefeated = s.shadowsDefeated ?? 0;
@@ -801,6 +1112,7 @@ function updateHud() {
   const ready = player.hasDash && player.dashCd <= 0;
   dashLabel.textContent = !player.hasDash ? 'Dash bloqueado · buscá a Kael' : ready ? 'Dash listo' : `Dash ${player.dashCd.toFixed(1)}s`;
   dashLabel.classList.toggle('cooling', !ready);
+  if (walletLabel) walletLabel.textContent = `◆ ${player.coins} runas · 🧪${player.inventory.potion} 🍞${player.inventory.bread} ◆${player.inventory.essence}`;
 }
 
 function setQuest(title, detail) {
@@ -871,6 +1183,14 @@ function killEnemy(enemy) {
   enemy.dead = true;
   spawnParticleBurst(new THREE.Vector3(enemy.pos.x, 0.8, enemy.pos.z), 0xb26bff, 24, 4.2);
   spawnOrb(enemy.pos.clone(), enemy.xp);
+  const coinReward = enemy.type === 'guardian' ? 35 : enemy.type === 'acechador' ? rand(9, 15) : rand(7, 12);
+  addCoins(Math.round(coinReward), enemy.pos, true);
+  spawnParticleBurst(new THREE.Vector3(enemy.pos.x, 1.1, enemy.pos.z), 0xffd166, 7, 2.0);
+  const essences = enemy.type === 'guardian' ? 2 : Math.random() < (enemy.type === 'acechador' ? 0.6 : 0.45) ? 1 : 0;
+  if (essences > 0) {
+    player.inventory.essence += essences;
+    spawnFloatText(new THREE.Vector3(enemy.pos.x, 2.75, enemy.pos.z), `+${essences} esencia`, '#bfe0ff');
+  }
   if (state.questStage === 2) {
     state.shadowsDefeated = Math.min(3, state.shadowsDefeated + 1);
     if (state.shadowsDefeated >= 3) {
@@ -889,7 +1209,7 @@ function killEnemy(enemy) {
 function damagePlayer(dmg, fromPos) {
   if (state.mode !== 'play' || player.invuln > 0 || player.dashTime > 0) return;
   player.hp -= dmg;
-  player.invuln = 0.85;
+  player.invuln = 0.85 + player.invulnBonus;
   const dir = new THREE.Vector3(player.pos.x - fromPos.x, 0, player.pos.z - fromPos.z).normalize();
   player.vel.addScaledVector(dir, 7);
   spawnFloatText(new THREE.Vector3(player.pos.x, 2.3, player.pos.z), `-${dmg}`, '#ff7a8a');
@@ -978,20 +1298,25 @@ function spawnGhost() {
   particles.push({ mesh: ghost, vel: new THREE.Vector3(), life: 0.28, maxLife: 0.28, spin: 0, ghost: true });
 }
 
-function createNPC(name, x, z, tint, linesFn, wanderRadius = 1.2) {
+function createNPC(name, x, z, tint, linesFn, wanderRadius = 1.2, opts = {}) {
   const avatar = createAvatar({ hair: false, tint });
   avatar.group.position.set(x, 0, z);
-  avatar.group.rotation.y = rand(0, Math.PI * 2);
+  avatar.group.rotation.y = opts.faceAngle ?? rand(0, Math.PI * 2);
   scene.add(avatar.group);
   const npc = {
     name, avatar, home: new THREE.Vector3(x, 0, z), pos: avatar.group.position,
-    target: new THREE.Vector3(x, 0, z), wait: rand(0.5, 3), walking: false, phase: rand(0, 10), linesFn, wanderRadius
+    target: new THREE.Vector3(x, 0, z), wait: rand(0.5, 3), walking: false, phase: rand(0, 10), linesFn, wanderRadius,
+    id: opts.id || name.toLowerCase(), role: opts.role || '', merchant: !!opts.merchant, fixed: !!opts.fixed
   };
   npcs.push(npc);
   return npc;
 }
 
 function talkToNPC(npc) {
+  if (npc.merchant) {
+    openShop(npc);
+    return;
+  }
   const lines = npc.linesFn();
   openDialogue(lines, npc.afterTalk || null);
 }
@@ -1004,6 +1329,69 @@ function nearestNPC() {
     if (d < bd) { bd = d; best = npc; }
   }
   return best;
+}
+
+function createPlazaCat() {
+  const group = new THREE.Group();
+  group.position.set(1.5, 0, 4.5);
+  const fur = mat(0x77798a, { roughness: 0.95 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), fur);
+  body.scale.set(1.25, 0.75, 0.8);
+  body.position.y = 0.32;
+  body.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), fur);
+  head.position.set(0.38, 0.52, 0);
+  head.castShadow = true;
+  const earGeo = new THREE.ConeGeometry(0.09, 0.18, 4);
+  const earL = new THREE.Mesh(earGeo, fur); earL.position.set(0.32, 0.72, 0.13);
+  const earR = new THREE.Mesh(earGeo, fur); earR.position.set(0.32, 0.72, -0.13);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.55, 8), fur);
+  tail.position.set(-0.42, 0.52, 0);
+  tail.rotation.z = 0.75;
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+  const eyeGeo = new THREE.SphereGeometry(0.028, 8, 6);
+  const eye1 = new THREE.Mesh(eyeGeo, eyeMat); eye1.position.set(0.58, 0.55, 0.1);
+  const eye2 = new THREE.Mesh(eyeGeo, eyeMat); eye2.position.set(0.58, 0.55, -0.1);
+  group.add(body, head, earL, earR, tail, eye1, eye2);
+  scene.add(group);
+  plazaCat = {
+    group, pos: group.position, home: new THREE.Vector3(0, 0, 4),
+    target: new THREE.Vector3(1.5, 0, 4.5), wait: 1.5, tail, phase: 0
+  };
+  return plazaCat;
+}
+
+function updatePlazaCat(dt) {
+  if (!plazaCat) return;
+  plazaCat.phase += dt;
+  const cat = plazaCat;
+  cat.tail.rotation.y = Math.sin(cat.phase * 5) * 0.45;
+  const toPlayer = new THREE.Vector3(cat.pos.x - player.pos.x, 0, cat.pos.z - player.pos.z);
+  const dPlayer = toPlayer.length();
+  if (dPlayer < 2.1 && dPlayer > 0.01) {
+    toPlayer.normalize();
+    cat.pos.addScaledVector(toPlayer, dt * 2.4);
+    cat.group.rotation.y = Math.atan2(toPlayer.x, toPlayer.z) - Math.PI / 2;
+    resolveCatBounds();
+    return;
+  }
+  if (cat.wait > 0) { cat.wait -= dt; return; }
+  const toTarget = new THREE.Vector3(cat.target.x - cat.pos.x, 0, cat.target.z - cat.pos.z);
+  const d = toTarget.length();
+  if (d < 0.3) {
+    cat.wait = rand(1.2, 3.8);
+    cat.target.set(cat.home.x + rand(-5, 5), 0, cat.home.z + rand(-3.5, 3.5));
+  } else {
+    toTarget.normalize();
+    cat.pos.addScaledVector(toTarget, dt * 1.05);
+    cat.group.rotation.y = lerpAngle(cat.group.rotation.y, Math.atan2(toTarget.x, toTarget.z) - Math.PI / 2, dt * 7);
+    resolveCatBounds();
+  }
+}
+
+function resolveCatBounds() {
+  plazaCat.pos.x = clamp(plazaCat.pos.x, -20, 20);
+  plazaCat.pos.z = clamp(plazaCat.pos.z, -18, 20);
 }
 
 function createFragment() {
@@ -1042,6 +1430,7 @@ function buildNPCsAndObjectives() {
       state.questStage = 2;
       showSystemMessage('MISIÓN ACTUALIZADA: Derrotá 3 sombras de la grieta');
       addXp(20);
+      addCoins(20, player.pos, true);
       refreshQuestUI();
       updateHud();
       saveProgress();
@@ -1049,6 +1438,7 @@ function buildNPCsAndObjectives() {
       state.questStage = 5;
       showSystemMessage('VERTICAL SLICE COMPLETADA — probá la versión legacy para la historia completa');
       addXp(50);
+      addCoins(50, player.pos, true);
       refreshQuestUI();
       saveProgress();
     }
@@ -1060,6 +1450,62 @@ function buildNPCsAndObjectives() {
     { who: 'Lúa', text: 'Si ves un fragmento brillante al noroeste, no lo pises. Agarralo con cuidado.' }
   ], 1.5);
   lua.afterTalk = () => { if (state.questStage === 3) showSystemMessage('El fragmento está al noroeste, junto a los árboles.'); };
+
+  // --- Vida y comercio de la plaza ---
+  const tomas = createNPC('Tomás', -11.4, 4.6, 0xc9a37a, () => [
+    { who: 'Tomás', text: 'Pañuelos, pociones y pan. Y si traés esencias de sombra, las compro sin hacer preguntas.' }
+  ], 0, { id: 'tomas', merchant: true, fixed: true, role: 'Comerciante · pociones, pan y compra de esencias', faceAngle: Math.PI / 2 });
+
+  const nieves = createNPC('Nieves', 11.4, 4.6, 0xe8c9a0, () => [
+    { who: 'Nieves', text: 'Pan de ceniza recién horneado. Calienta más que el sol de Vharen, y dura menos... pero menos.' }
+  ], 0, { id: 'nieves', merchant: true, fixed: true, role: 'Panadera · pan y pociones', faceAngle: -Math.PI / 2 });
+
+  const ovidio = createNPC('Ovidio', 13.4, -4.2, 0x9a8f8a, () => [
+    { who: 'Ovidio', text: 'El hierro de acá recuerda a quien lo martilló. Traé runas y te mejoro el filo, las botas o la guardia.' }
+  ], 0, { id: 'ovidio', merchant: true, fixed: true, role: 'Herrero · mejoras permanentes', faceAngle: -Math.PI / 2 });
+
+  const ulises = createNPC('Ulises', -12.4, -5.2, 0x8a7ab8, () => [
+    { who: 'Ulises', text: 'Compro esencias mejor que nadie... y vendo pociones peores que nadie. Equilibrio de mercado.' }
+  ], 0, { id: 'ulises', merchant: true, fixed: true, role: 'Anticuario · compra esencias caro, vende caro', faceAngle: Math.PI / 2 });
+
+  createNPC('Roldán', 3.2, -17, 0x7a9ac9, () => [
+    { who: 'Roldán', text: 'La grieta del norte escupe sombras. Si entrás, llevá una poción. Q para usarla.' },
+    { who: 'Roldán', text: 'Y si juntás esencias, Tomás paga bien. Ulises paga mejor... a veces.' }
+  ], 2.6, { id: 'roldan' });
+
+  createNPC('Elisa', -4.5, -12.5, 0xd8a0b8, () => {
+    if (player.inventory.essence > 0) return [{ who: 'Elisa', text: `Brillás con ${player.inventory.essence} esencia${player.inventory.essence > 1 ? 's' : ''}. Podría escribir cien versos... o vendelas, como prefieras.` }];
+    return [{ who: 'Elisa', text: 'Dos lunas, una fuente, y una forastera con mochila térmica. Podría escribir cien versos.' }];
+  }, 2.2, { id: 'elisa' });
+
+  const bruno = createNPC('Bruno', 6, 10.5, 0xc98a5a, () => [
+    { who: 'Bruno', text: '¿Te animás a pelear contra las sombras del norte? Traé pociones (Q) y pan (F).' },
+    { who: 'Bruno', text: 'Las esencias que sueltan valen runas. La arena de oleadas viene en la versión completa.' }
+  ], 1.8, { id: 'bruno', role: 'Retador de la plaza' });
+  bruno.afterTalk = () => {
+    if (state.questStage >= 2 && !state.metBruno) {
+      state.metBruno = true;
+      addCoins(20, bruno.pos, true);
+      showSystemMessage('Bruno te apostó 20 runas a que cerrás la grieta');
+      saveProgress();
+    }
+  };
+
+  createNPC('Doña Prudencia', -3.2, 5.2, 0xb8a8c8, () => [
+    { who: 'Doña Prudencia', text: 'Michi anda suelto otra vez. Si lo ves, no lo persigas: él caza siestas, no sombras.' }
+  ], 1.1, { id: 'prudencia' });
+
+  const tin = createNPC('Tin', -5.2, 7.2, 0xa8c8e8, () => [
+    { who: 'Tin', text: '¡Michi se escapó del banco! Corre como una sombra... pero sin dientes.' }
+  ], 2.4, { id: 'tin' });
+  tin.avatar.group.scale.setScalar(0.78);
+  tin.avatar.group.rotation.y = Math.atan2(-tin.pos.x, -6 - tin.pos.z);
+
+  createNPC('Mateo', -8, 17.5, 0x8ab89a, () => [
+    { who: 'Mateo', text: 'Las farolas grises no alumbran porque nadie las mira. Vos sí. Se nota.' }
+  ], 2.0, { id: 'mateo' });
+
+  createPlazaCat();
 
   kaelMarker = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb020, emissiveIntensity: 1.8 }));
   kaelMarker.position.set(kael.pos.x, 2.45, kael.pos.z);
@@ -1141,6 +1587,9 @@ function updateNPCs(dt) {
       npc.avatar.group.rotation.y = lerpAngle(npc.avatar.group.rotation.y, targetAngle, dt * 5);
       playAvatarAnim(npc.avatar, npc.name === 'Kael' ? 'Idle_FoldArms_Loop' : 'Idle_Loop', { fade: 0.15 });
       npc.walking = false;
+    } else if (npc.fixed) {
+      npc.walking = false;
+      playAvatarAnim(npc.avatar, npc.id === 'ovidio' ? 'Spell_Simple_Idle_Loop' : 'Idle_Loop', { fade: 0.15 });
     } else if (npc.wait > 0) {
       npc.wait -= dt;
       npc.walking = false;
@@ -1162,6 +1611,7 @@ function updateNPCs(dt) {
     }
     updateAvatarMixers(npc.avatar, dt);
   }
+  updatePlazaCat(dt);
 }
 
 function lerpAngle(a, b, t) {
@@ -1300,7 +1750,10 @@ function updateQuest(dt) {
   const npc = state.mode === 'play' ? nearestNPC() : null;
   if (npc) {
     prompt.hidden = false;
-    promptText.textContent = `Hablar con ${npc.name}`;
+    promptText.textContent = npc.merchant ? `Comerciar con ${npc.name}` : `Hablar con ${npc.name}`;
+  } else if (state.mode === 'play' && plazaCat && plazaCat.pos.distanceTo(player.pos) < 2.2) {
+    prompt.hidden = false;
+    promptText.textContent = 'Acariciar a Michi';
   } else {
     prompt.hidden = true;
   }
@@ -1346,6 +1799,12 @@ function onKeyDown(e) {
     location.reload();
     return;
   }
+  if (state.mode === 'shop') {
+    if (e.code === 'Escape' || e.code === 'KeyE') { closeShop(); return; }
+    const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'].indexOf(e.code);
+    if (idx >= 0) handleShopAction(idx);
+    return;
+  }
   if (state.mode === 'levelup') {
     const idx = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (idx >= 0) chooseUpgrade(idx);
@@ -1358,9 +1817,18 @@ function onKeyDown(e) {
   if (state.mode !== 'play') return;
   if (e.code === 'Space') tryDash();
   if (e.code === 'KeyJ') tryAttack();
+  if (e.code === 'KeyQ') useConsumable('potion');
+  if (e.code === 'KeyF') useConsumable('bread');
   if (e.code === 'KeyE') {
     const npc = nearestNPC();
-    if (npc) talkToNPC(npc);
+    if (npc) {
+      talkToNPC(npc);
+    } else if (plazaCat && plazaCat.pos.distanceTo(player.pos) < 2.2) {
+      openDialogue([
+        { who: 'Michi', text: 'Miau. (Traducción del Sistema: este gato no tiene esencias, pero sí opiniones.)' },
+        { who: 'Doña Prudencia', text: '¡Michi! Vení acá, vago...' }
+      ]);
+    }
   }
 }
 
@@ -1392,6 +1860,7 @@ function animate() {
     state.msgTimer -= rawDt;
     if (state.msgTimer <= 0) systemMessage.classList.remove('show');
   }
+  if (state.mode !== 'loading') updateEconomy(rawDt);
 
   if (dialogue && state.mode === 'dialogue') {
     dialogue.chars = Math.min(dialogue.lines[dialogue.index].text.length, dialogue.chars + dt * 48);
@@ -1406,6 +1875,9 @@ function animate() {
     updateFragment(dt);
     updateOrbsAndParticles(dt);
     if (player.dashCd <= 0.01 || player.dashCd > 1.34) updateHud();
+  } else if (state.mode === 'shop') {
+    updateAvatarMixers(player.group.userData.avatar, dt);
+    for (const npc of npcs) updateAvatarMixers(npc.avatar, dt);
   } else {
     // en levelup/pausa visual, mantenemos animaciones idle suaves
     updateAvatarMixers(player.group.userData.avatar, dt * 0.35);
@@ -1450,7 +1922,7 @@ async function init() {
     loading.classList.add('done');
     setTimeout(() => loading.remove(), 450);
     showSystemMessage(player.hasDash ? 'Bienvenida de nuevo a Vharen' : 'Llegá a la fuente y buscá a Kael');
-    window.__gameSlice = { scene, camera, player, enemies, npcs, state, renderer };
+    window.__gameSlice = { scene, camera, player, enemies, npcs, state, renderer, addCoins, useConsumable, openShop, closeShop, getShopOffers, handleShopAction, plazaCat: () => plazaCat };
     animate();
   } catch (err) {
     console.error(err);

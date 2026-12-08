@@ -15,6 +15,7 @@
         <div class="bar hp"><span id="hp-fill"></span><b id="hp-text">100/100</b></div>
         <div class="bar xp"><span id="xp-fill"></span></div>
         <div id="dash-label" class="dash-ready">Dash listo</div>
+        <div id="wallet-label">◆ 30 runas lunares</div>
       </section>
 
       <section id="quest-panel" class="hud-panel" aria-label="Misión actual">
@@ -25,7 +26,7 @@
 
       <div id="system-message" role="status"></div>
       <div id="prompt" hidden><kbd>E</kbd> <span id="prompt-text">Hablar</span></div>
-      <div id="boss-hint">Cazá sombras con J · Dash con Espacio en el momento justo</div>
+      <div id="boss-hint">Q poción · F pan · J atacar · Espacio dash · E hablar/comerciar</div>
 
       <section id="dialogue" hidden aria-label="Diálogo">
         <div id="dialogue-speaker">SISTEMA</div>
@@ -37,6 +38,26 @@
         <h2>¡Subiste de nivel!</h2>
         <p>El Sistema te ofrece una ventaja. Elegí con 1, 2 o 3.</p>
         <div id="upgrade-options"></div>
+      </section>
+
+      <section id="shop" hidden aria-label="Comercio">
+        <div class="shop-card">
+          <div class="shop-head">
+            <div>
+              <div id="shop-title">Comerciante</div>
+              <div id="shop-role">Puesto de la plaza</div>
+            </div>
+            <div class="shop-wallet">
+              <div id="shop-coins">◆ 0 runas</div>
+              <div id="shop-inventory">—</div>
+            </div>
+          </div>
+          <div id="shop-items"></div>
+          <div class="shop-foot">
+            <span>Click o teclas 1-9 · Q poción · F pan</span>
+            <button id="shop-close" type="button">Cerrar · Esc</button>
+          </div>
+        </div>
       </section>
 
       <section id="loading">
