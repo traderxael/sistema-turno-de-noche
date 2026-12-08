@@ -41,7 +41,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050914);
 scene.fog = new THREE.FogExp2(0x0a1026, 0.018);
 
-const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 500);
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 500);
 camera.position.set(0, 17, 27);
 
 const state = {
@@ -58,7 +58,7 @@ const state = {
 
 const player = {
   group: new THREE.Group(),
-  pos: new THREE.Vector3(0, 0, 13),
+  pos: new THREE.Vector3(0, 0, 9),
   vel: new THREE.Vector3(),
   angle: Math.PI,
   radius: 0.42,
@@ -900,7 +900,7 @@ function damagePlayer(dmg, fromPos) {
   updateHud();
   if (player.hp <= 0) {
     player.hp = player.maxHp;
-    player.pos.set(0, 0, 13);
+    player.pos.set(0, 0, 9);
     player.vel.set(0, 0, 0);
     player.invuln = 2.5;
     for (const e of enemies) {
@@ -1307,8 +1307,8 @@ function updateQuest(dt) {
 }
 
 function updateCamera(dt) {
-  const target = new THREE.Vector3(player.pos.x, 1.15, player.pos.z - 2.2);
-  const desired = new THREE.Vector3(player.pos.x, 16.5, player.pos.z + 15.5);
+  const target = new THREE.Vector3(player.pos.x, 1.35, player.pos.z - 4.2);
+  const desired = new THREE.Vector3(player.pos.x, 11.5, player.pos.z + 12.5);
   camera.position.lerp(desired, 1 - Math.exp(-5.5 * dt));
   if (state.shake > 0) {
     camera.position.x += rand(-state.shake, state.shake) * 0.18;
@@ -1438,7 +1438,7 @@ async function init() {
 
     loadProgress();
     buildNPCsAndObjectives();
-    player.pos.set(0, 0, 13);
+    player.pos.set(0, 0, 9);
     player.group.position.copy(player.pos);
     if (state.questStage >= 2 && state.shadowsDefeated >= 3) {
       for (const e of enemies) if (e.type !== 'guardian') { e.dead = true; scene.remove(e.group); }
