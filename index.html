@@ -14,8 +14,9 @@
         <div class="hud-name">VAL · <span id="level-label">Nv 1</span></div>
         <div class="bar hp"><span id="hp-fill"></span><b id="hp-text">100/100</b></div>
         <div class="bar xp"><span id="xp-fill"></span></div>
+        <div class="bar ki"><span id="ki-fill"></span><b id="ki-text">60/60 Ki</b></div>
         <div id="dash-label" class="dash-ready">Dash listo</div>
-        <div id="wallet-label" title="Abrir inventario (I)">◆ 30 runas lunares</div>
+        <div id="wallet-label" title="Abrir inventario (I)">◆ 30 piedras espirituales</div>
         <button id="inventory-button" type="button">🎒 Inventario [I]</button>
       </section>
 
@@ -27,7 +28,9 @@
 
       <div id="system-message" role="status"></div>
       <div id="prompt" hidden><kbd>E</kbd> <span id="prompt-text">Hablar</span></div>
-      <div id="boss-hint">I inventario · Q poción · F pan · J atacar · Espacio dash · E hablar/comerciar</div>
+      <div id="boss-hint">I inventario · Z/X/C/V habilidades Ki · Q poción · H píldora · J atacar · Espacio dash</div>
+
+      <section id="skill-bar" aria-label="Habilidades de Ki"></section>
 
       <section id="dialogue" hidden aria-label="Diálogo">
         <div id="dialogue-speaker">SISTEMA</div>
@@ -49,7 +52,7 @@
               <div id="shop-role">Puesto de la plaza</div>
             </div>
             <div class="shop-wallet">
-              <div id="shop-coins">◆ 0 runas</div>
+              <div id="shop-coins">◆ 0 piedras espirituales</div>
               <div id="shop-inventory">—</div>
             </div>
           </div>
@@ -66,10 +69,10 @@
           <div class="shop-head">
             <div>
               <div id="inventory-title">Inventario</div>
-              <div id="inventory-subtitle">Runas, consumibles y ventajas de Val</div>
+              <div id="inventory-subtitle">Piedras espirituales, consumibles y cultivación de Val</div>
             </div>
             <div class="shop-wallet">
-              <div id="inventory-wallet">◆ 0 runas</div>
+              <div id="inventory-wallet">◆ 0 piedras espirituales</div>
               <div id="inventory-hp">100/100</div>
             </div>
           </div>
@@ -79,7 +82,7 @@
           </div>
           <div id="inventory-stats"></div>
           <div class="shop-foot">
-            <span>Flechas/1-5 elegir · Enter usar · Q/F consumibles</span>
+            <span>Flechas/1-6 elegir · Enter usar · Q/F/H consumibles</span>
             <button id="inventory-close" type="button">Cerrar · Esc</button>
           </div>
         </div>

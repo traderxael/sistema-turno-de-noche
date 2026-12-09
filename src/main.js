@@ -23,6 +23,9 @@ const dialogueSpeaker = document.getElementById('dialogue-speaker');
 const dialogueText = document.getElementById('dialogue-text');
 const levelupEl = document.getElementById('levelup');
 const upgradeOptions = document.getElementById('upgrade-options');
+const kiFill = document.getElementById('ki-fill');
+const kiText = document.getElementById('ki-text');
+const skillBar = document.getElementById('skill-bar');
 const walletLabel = document.getElementById('wallet-label');
 const shopEl = document.getElementById('shop');
 const shopTitle = document.getElementById('shop-title');
@@ -98,8 +101,16 @@ const player = {
   hasDash: false,
   lifesteal: 0,
   invulnBonus: 0,
+  ki: 60,
+  kiMax: 60,
+  skills: {
+    corte: { unlocked: true, level: 1, cd: 0 },
+    palma: { unlocked: false, level: 1, cd: 0 },
+    paso: { unlocked: false, level: 1, cd: 0 },
+    espadas: { unlocked: false, level: 1, cd: 0 }
+  },
   coins: 30,
-  inventory: { potion: 0, bread: 1, essence: 0 },
+  inventory: { potion: 0, bread: 1, kiPill: 1, essence: 0 },
   walkPhase: 0
 };
 player.group.position.copy(player.pos);
@@ -107,6 +118,8 @@ player.group.position.copy(player.pos);
 const colliders = [];
 const enemies = [];
 const orbs = [];
+const projectiles = [];
+const skillEffects = [];
 const particles = [];
 const floatTexts = [];
 const npcs = [];
@@ -115,9 +128,10 @@ const updatables = [];
 const ITEM_DEFS = {
   potion: { name: 'Poción lunar', icon: '🧪', heal: 45, desc: 'Cura 45 de vida · Q' },
   bread: { name: 'Pan de ceniza', icon: '🍞', heal: 25, desc: 'Cura 25 de vida · F' },
+  kiPill: { name: 'Píldora de Ki', icon: '💊', ki: 55, desc: 'Restaura 55 Ki · H' },
   essence: { name: 'Esencia de sombra', icon: '◆', heal: 0, desc: 'Vendela a Tomás u Ulises' }
 };
-const STOCK_CAPS = { tomasPotion: 4, tomasBread: 5, nievesBread: 7, nievesPotion: 2, ulisesPotion: 2 };
+const STOCK_CAPS = { tomasPotion: 4, tomasBread: 5, tomasPill: 3, nievesBread: 7, nievesPotion: 2, ulisesPotion: 2, ulisesPill: 2 };
 let shopStock = { ...STOCK_CAPS };
 let shopLevels = { blade: 0, boots: 0, guard: 0, vitality: 0 };
 let currentShopNpc = null;
@@ -830,6 +844,295 @@ const UPGRADES = [
   { icon: '❖', name: 'Sed de Tormenta', desc: '+12% robo de vida', apply: () => { player.lifesteal = Math.min(0.45, player.lifesteal + 0.12); } }
 ];
 
+const SKILL_DEFS = {
+  corte: { key: 'KeyZ', label: 'Z', name: 'Corte de Espada Qi', icon: '⚔', cost: 15, cd: 1.1, desc: 'Onda frontal penetrante' },
+  palma: { key: 'KeyX', label: 'X', name: 'Palma Giratoria', icon: '✋', cost: 30, cd: 4, desc: 'AoE circular con empuje' },
+  paso: { key: 'KeyC', label: 'C', name: 'Paso de Nubes', icon: '☁', cost: 20, cd: 3, desc: 'Blink corto de cultivador' },
+  espadas: { key: 'KeyV', label: 'V', name: 'Lluvia de Espadas', icon: '🌧', cost: 70, cd: 22, desc: 'Nova final + ralentización' }
+};
+const SKILL_ORDER = ['corte', 'palma', 'paso', 'espadas'];
+
+function realmInfo(level = player.level) {
+  const realms = [
+    { name: 'Templado Corporal', stages: 2 },
+    { name: 'Apertura de Meridianos', stages: 2 },
+    { name: 'Qi Condensado', stages: 3 },
+    { name: 'Fundación', stages: 4 },
+    { name: 'Núcleo Naciente', stages: 99 }
+  ];
+  let remaining = Math.max(1, level);
+  let index = 0;
+  while (index < realms.length - 1 && remaining > realms[index].stages) {
+    remaining -= realms[index].stages;
+    index++;
+  }
+  return {
+    name: realms[index].name,
+    stage: remaining,
+    index,
+    kiMax: 60 + (Math.max(1, level) - 1) * 10 + index * 15
+  };
+}
+
+function syncKiMax(refill = 0) {
+  const info = realmInfo();
+  player.kiMax = info.kiMax;
+  player.ki = clamp((player.ki ?? info.kiMax) + refill, 0, player.kiMax);
+  return info;
+}
+
+function addKi(amount, announce = false, worldPos = null) {
+  player.ki = clamp(player.ki + amount, 0, player.kiMax);
+  if (announce) spawnFloatText(worldPos ? new THREE.Vector3(worldPos.x, 2.6, worldPos.z) : new THREE.Vector3(player.pos.x, 2.6, player.pos.z), `+${Math.round(amount)} Ki`, '#5eead4');
+}
+
+function useKiPill() {
+  if (!(state.mode === 'play' || state.mode === 'inventory')) return false;
+  if ((player.inventory.kiPill || 0) <= 0) {
+    showSystemMessage('No tenés píldoras de Ki. Comprá en la plaza (H)');
+    return false;
+  }
+  if (player.ki >= player.kiMax) {
+    showSystemMessage('Tu Ki ya está lleno');
+    return false;
+  }
+  player.inventory.kiPill--;
+  addKi(55, true);
+  spawnParticleBurst(new THREE.Vector3(player.pos.x, 1.1, player.pos.z), 0x5eead4, 12, 2.2);
+  sfx.heal();
+  updateHud();
+  saveProgress();
+  return true;
+}
+
+function skillDamage(base, skillId) {
+  const lvl = player.skills[skillId]?.level || 1;
+  return (base + player.level * 2 + player.damageBonus) * (1 + 0.25 * (lvl - 1));
+}
+
+function unlockSkill(skillId, message) {
+  const st = player.skills[skillId];
+  if (!st || st.unlocked) return false;
+  st.unlocked = true;
+  st.cd = 0;
+  if (message) showSystemMessage(message);
+  sfx.levelup();
+  updateSkillBar();
+  saveProgress();
+  return true;
+}
+
+function buildSkillBar() {
+  if (!skillBar) return;
+  skillBar.innerHTML = '';
+  for (const id of SKILL_ORDER) {
+    const def = SKILL_DEFS[id];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'skill-slot';
+    btn.dataset.skill = id;
+    btn.title = `${def.name} — ${def.desc} · ${def.cost} Ki`;
+    btn.innerHTML = `<span class="skill-key">${def.label}</span><span class="skill-cost">${def.cost} Ki</span><span class="skill-icon">${def.icon}</span><span class="skill-name">${def.name}</span><div class="skill-cd" hidden></div>`;
+    btn.addEventListener('click', () => { if (state.mode === 'play') trySkill(id); });
+    skillBar.appendChild(btn);
+  }
+  updateSkillBar();
+}
+
+function updateSkillBar() {
+  if (!skillBar || !skillBar.children.length) return;
+  SKILL_ORDER.forEach((id, idx) => {
+    const slot = skillBar.children[idx];
+    const def = SKILL_DEFS[id];
+    const st = player.skills[id];
+    slot.classList.toggle('locked', !st.unlocked);
+    slot.classList.toggle('insufficient', st.unlocked && player.ki < def.cost);
+    const icon = slot.querySelector('.skill-icon');
+    if (icon) icon.textContent = st.unlocked ? def.icon : '🔒';
+    const cd = slot.querySelector('.skill-cd');
+    if (cd) {
+      if (st.cd > 0) {
+        cd.hidden = false;
+        cd.style.height = `${clamp((st.cd / def.cd) * 100, 0, 100)}%`;
+        cd.textContent = Math.ceil(st.cd);
+      } else {
+        cd.hidden = true;
+        cd.style.height = '0%';
+      }
+    }
+  });
+}
+
+function spawnRingEffect(pos, maxRadius, color = 0x5eead4, dur = 0.45) {
+  const matRing = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 10, 64), matRing);
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.set(pos.x, 0.18, pos.z);
+  scene.add(mesh);
+  skillEffects.push({ kind: 'ring', mesh, t: 0, dur, maxRadius });
+}
+
+function spawnFallingSword(targetPos, delay = 0) {
+  const group = new THREE.Group();
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, emissive: 0x4a9eff, emissiveIntensity: 1.8, roughness: 0.25, metalness: 0.4 });
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.5, 0.3), bladeMat);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.45, 4), bladeMat);
+  tip.position.y = -0.95;
+  tip.rotation.z = Math.PI;
+  group.add(blade, tip);
+  group.position.set(targetPos.x + rand(-0.4, 0.4), 8.5, targetPos.z + rand(-0.4, 0.4));
+  group.rotation.set(rand(0.3, 0.8), rand(0, Math.PI), rand(-0.3, 0.3));
+  scene.add(group);
+  skillEffects.push({ kind: 'sword', mesh: group, t: -delay, dur: 0.5, fromY: 8.5, toY: 1.0 });
+}
+
+function spawnSkillProjectile() {
+  const defLevel = player.skills.corte.level || 1;
+  const group = new THREE.Group();
+  const matBlade = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x2dd4bf, emissiveIntensity: 2.4, roughness: 0.25, metalness: 0.3, transparent: true, opacity: 0.95 });
+  const blade = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.7, 12), matBlade);
+  blade.rotation.x = Math.PI / 2;
+  group.add(blade);
+  const dir = new THREE.Vector3(Math.sin(player.angle), 0, Math.cos(player.angle));
+  group.position.set(player.pos.x + dir.x * 0.8, 1.25, player.pos.z + dir.z * 0.8);
+  group.rotation.y = player.angle;
+  scene.add(group);
+  projectiles.push({
+    mesh: group,
+    vel: dir.clone().multiplyScalar(19 + defLevel * 0.7),
+    life: 1.05,
+    dmg: skillDamage(17, 'corte'),
+    radius: 0.55,
+    hit: new Set()
+  });
+}
+
+function trySkill(skillId) {
+  if (state.mode !== 'play') return false;
+  const def = SKILL_DEFS[skillId];
+  const st = player.skills[skillId];
+  if (!def || !st) return false;
+  if (!st.unlocked) {
+    showSystemMessage(`Habilidad bloqueada: ${def.name}`);
+    return false;
+  }
+  if (st.cd > 0) return false;
+  if (player.ki < def.cost) {
+    showSystemMessage(`Ki insuficiente para ${def.name} (${Math.floor(player.ki)}/${def.cost})`);
+    playTone(180, 0.08, 'square', 0.1);
+    return false;
+  }
+  player.ki -= def.cost;
+  st.cd = def.cd * (1 - 0.07 * Math.max(0, st.level - 1));
+  const avatar = player.group.userData.avatar;
+
+  if (skillId === 'corte') {
+    playAvatarAnim(avatar, 'Spell_Simple_Shoot', { fade: 0.05, loop: false });
+    player.attackAnimT = 0.32;
+    player.didHitThisSwing = true;
+    spawnSkillProjectile();
+    playNoise(0.14, 0.16, 2400);
+  } else if (skillId === 'palma') {
+    playAvatarAnim(avatar, 'Melee_Hook', { fade: 0.05, loop: false });
+    player.attackAnimT = 0.34;
+    player.didHitThisSwing = true;
+    const radius = 3.1 + 0.35 * (st.level - 1);
+    spawnRingEffect(player.pos, radius, 0x5eead4, 0.5);
+    spawnRingEffect(player.pos, radius * 0.62, 0xffd166, 0.38);
+    for (const enemy of [...enemies]) {
+      if (enemy.dead) continue;
+      if (enemy.pos.distanceTo(player.pos) <= radius + enemy.radius) {
+        damageEnemy(enemy, skillDamage(21, 'palma'), player.pos);
+        const dir = new THREE.Vector3(enemy.pos.x - player.pos.x, 0, enemy.pos.z - player.pos.z).normalize();
+        enemy.knock.addScaledVector(dir, 6.5);
+      }
+    }
+    state.shake = Math.max(state.shake, 0.22);
+    state.hitStop = Math.max(state.hitStop, 0.06);
+    playNoise(0.18, 0.2, 420);
+    playTone(110, 0.18, 'sine', 0.18, -40);
+  } else if (skillId === 'paso') {
+    const wish = getWishDir();
+    const dir = wish.lengthSq() > 0.01 ? wish.normalize() : new THREE.Vector3(Math.sin(player.angle), 0, Math.cos(player.angle));
+    spawnGhost(); spawnGhost();
+    spawnParticleBurst(new THREE.Vector3(player.pos.x, 1.0, player.pos.z), 0x5eead4, 12, 2.6);
+    player.pos.addScaledVector(dir, 4.1 + 0.5 * (st.level - 1));
+    resolveCollisions(player.pos, player.radius);
+    player.angle = Math.atan2(dir.x, dir.z);
+    player.group.position.copy(player.pos);
+    player.group.rotation.y = player.angle;
+    player.invuln = Math.max(player.invuln, 0.32);
+    playAvatarAnim(avatar, 'Roll', { fade: 0.04, loop: false });
+    player.dashAnimT = 0.24;
+    spawnParticleBurst(new THREE.Vector3(player.pos.x, 1.0, player.pos.z), 0xa5f3fc, 12, 2.6);
+    playNoise(0.14, 0.16, 700);
+  } else if (skillId === 'espadas') {
+    playAvatarAnim(avatar, 'Spell_Simple_Shoot', { fade: 0.05, loop: false });
+    player.attackAnimT = 0.4;
+    player.didHitThisSwing = true;
+    const radius = 11;
+    spawnRingEffect(player.pos, radius, 0xffd166, 0.8);
+    spawnRingEffect(player.pos, radius * 0.7, 0x5eead4, 0.6);
+    const targets = enemies.filter((e) => !e.dead && e.pos.distanceTo(player.pos) <= radius + e.radius)
+      .sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos));
+    targets.forEach((enemy, i) => {
+      spawnFallingSword(enemy.pos, i * 0.06);
+      enemy.slowT = 3.2;
+      damageEnemy(enemy, skillDamage(58, 'espadas'), player.pos);
+    });
+    if (!targets.length) spawnFallingSword(player.pos.clone().add(new THREE.Vector3(Math.sin(player.angle) * 3, 0, Math.cos(player.angle) * 3)), 0);
+    state.shake = Math.max(state.shake, 0.45);
+    state.hitStop = Math.max(state.hitStop, 0.09);
+    [220, 330, 440, 660].forEach((f, i) => setTimeout(() => playTone(f, 0.16, 'sawtooth', 0.12, -60), i * 70));
+  }
+  updateHud();
+  return true;
+}
+
+function updateSkillFx(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.life -= dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    if (Math.random() < 0.5) spawnParticleBurst(p.mesh.position.clone(), 0x5eead4, 1, 0.7);
+    for (const enemy of enemies) {
+      if (enemy.dead || p.hit.has(enemy)) continue;
+      if (p.mesh.position.distanceTo(enemy.pos) < p.radius + enemy.radius) {
+        p.hit.add(enemy);
+        const from = p.mesh.position.clone().addScaledVector(p.vel, -0.08);
+        damageEnemy(enemy, p.dmg, from);
+      }
+    }
+    if (p.life <= 0 || Math.hypot(p.mesh.position.x, p.mesh.position.z) > 52) {
+      scene.remove(p.mesh);
+      p.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      projectiles.splice(i, 1);
+    }
+  }
+  for (let i = skillEffects.length - 1; i >= 0; i--) {
+    const fx = skillEffects[i];
+    fx.t += dt;
+    if (fx.t < 0) continue;
+    const prog = clamp(fx.t / fx.dur, 0, 1);
+    if (fx.kind === 'ring') {
+      const s = Math.max(0.01, fx.maxRadius * prog);
+      fx.mesh.scale.set(s, s, s);
+      if (fx.mesh.material) fx.mesh.material.opacity = 0.9 * (1 - prog);
+    } else if (fx.kind === 'sword') {
+      fx.mesh.position.y = lerp(fx.fromY, fx.toY, prog);
+      fx.mesh.rotation.x += dt * 2.2;
+      if (prog >= 1) {
+        spawnParticleBurst(fx.mesh.position.clone(), 0xbfe0ff, 4, 1.6);
+      }
+    }
+    if (prog >= 1) {
+      scene.remove(fx.mesh);
+      fx.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      skillEffects.splice(i, 1);
+    }
+  }
+}
+
 function marketFactor(seed = 0) {
   const tick = Math.floor(state.time / 60) + seed * 17;
   const x = Math.sin(tick * 127.1 + 311.7) * 43758.5453;
@@ -842,12 +1145,12 @@ function priceFor(base, seed = 0) {
 
 function addCoins(amount, worldPos = null, announce = false) {
   player.coins = Math.max(0, Math.floor(player.coins + amount));
-  if (announce && worldPos) spawnFloatText(new THREE.Vector3(worldPos.x, 2.45, worldPos.z), `+${amount} runas`, '#ffd166');
+  if (announce && worldPos) spawnFloatText(new THREE.Vector3(worldPos.x, 2.45, worldPos.z), `+${amount} piedras espirituales`, '#ffd166');
   updateHud();
 }
 
 function inventorySummary() {
-  return `🧪 ${player.inventory.potion} · 🍞 ${player.inventory.bread} · ◆ ${player.inventory.essence}`;
+  return `🧪 ${player.inventory.potion} · 🍞 ${player.inventory.bread} · 💊 ${player.inventory.kiPill || 0} · ◆ ${player.inventory.essence}`;
 }
 
 function applyShopUpgrade(key) {
@@ -894,7 +1197,7 @@ function getShopOffers(npc) {
       desc: `${ITEM_DEFS[item].desc} · Stock ${stock}${stockKey ? '' : ''}`,
       price, cta: 'Comprar',
       disabled: player.coins < price || stock <= 0,
-      disabledText: stock <= 0 ? 'Sin stock' : 'Sin runas'
+      disabledText: stock <= 0 ? 'Sin stock' : 'Sin piedras espirituales'
     };
   };
   const buyUpgrade = (key, cap, base, seed, title, descFn) => {
@@ -904,7 +1207,20 @@ function getShopOffers(npc) {
       kind: 'buyUpgrade', upgrade: key, icon: key === 'blade' ? '⚔' : key === 'boots' ? '➤' : key === 'guard' ? '◌' : '♥',
       title, desc: `${descFn(level)} · Nivel ${level}/${cap}`,
       price, cta: 'Mejorar', disabled: level >= cap || player.coins < price,
-      disabledText: level >= cap ? 'Al máximo' : 'Sin runas'
+      disabledText: level >= cap ? 'Al máximo' : 'Sin piedras espirituales'
+    };
+  };
+
+  const buySkill = (skillId, base, seed) => {
+    const def = SKILL_DEFS[skillId];
+    const st = player.skills[skillId];
+    const price = priceFor(base + Math.max(0, st.level - 1) * 70, seed);
+    return {
+      kind: 'buySkill', skill: skillId, icon: def.icon, title: `${def.name} · Nv ${st.level}`,
+      desc: `${def.desc} · ${def.cost} Ki · Tecla ${def.label}`,
+      price, cta: 'Refinar',
+      disabled: !st.unlocked || st.level >= 3 || player.coins < price,
+      disabledText: !st.unlocked ? 'Bloqueada' : st.level >= 3 ? 'Al máximo' : 'Sin piedras espirituales'
     };
   };
 
@@ -913,6 +1229,7 @@ function getShopOffers(npc) {
       return [
         buyItem('potion', 38, 1, 'tomasPotion', npc.name),
         buyItem('bread', 20, 2, 'tomasBread', npc.name),
+        buyItem('kiPill', 30, 13, 'tomasPill', npc.name),
         sellEssence(16, 3)
       ];
     case 'nieves':
@@ -925,13 +1242,18 @@ function getShopOffers(npc) {
       return [
         buyUpgrade('blade', 3, 110, 7, 'Filo de hierro lunar', () => '+3 de daño permanente'),
         buyUpgrade('boots', 3, 90, 8, 'Botas de viento', () => '+5% de velocidad permanente'),
-        buyUpgrade('guard', 3, 100, 9, 'Guardia de eco', () => '+0.12s de invulnerabilidad al recibir daño')
+        buyUpgrade('guard', 3, 100, 9, 'Guardia de eco', () => '+0.12s de invulnerabilidad al recibir daño'),
+        buySkill('corte', 80, 15),
+        buySkill('palma', 100, 16),
+        buySkill('paso', 90, 17)
       ];
     case 'ulises':
       return [
         buyItem('potion', 56, 10, 'ulisesPotion', npc.name),
+        buyItem('kiPill', 55, 14, 'ulisesPill', npc.name),
         sellEssence(25, 11),
-        buyUpgrade('vitality', 2, 150, 12, 'Amuleto de memoria', () => '+20 vida máxima y cura 20')
+        buyUpgrade('vitality', 2, 150, 12, 'Amuleto de memoria', () => '+20 vida máxima y cura 20'),
+        buySkill('espadas', 180, 18)
       ];
     default:
       return [];
@@ -942,7 +1264,7 @@ function renderShop() {
   if (!currentShopNpc) return;
   shopTitle.textContent = currentShopNpc.name;
   shopRole.textContent = currentShopNpc.role || 'Puesto de la plaza';
-  shopCoins.textContent = `◆ ${player.coins} runas`;
+  shopCoins.textContent = `◆ ${player.coins} piedras espirituales`;
   shopInventory.textContent = inventorySummary();
   shopItems.innerHTML = '';
   const offers = getShopOffers(currentShopNpc);
@@ -972,7 +1294,7 @@ function handleShopAction(index) {
   const offer = offers[index];
   if (!offer || offer.disabled) return;
   if (player.coins < offer.price) {
-    showSystemMessage('No tenés runas suficientes');
+    showSystemMessage('No tenés piedras espirituales suficientes');
     return;
   }
   if (offer.kind === 'buyItem') {
@@ -987,12 +1309,18 @@ function handleShopAction(index) {
     if ((player.inventory[offer.item] || 0) <= 0) { showSystemMessage('No tenés esencias para vender'); return; }
     player.inventory[offer.item]--;
     player.coins += offer.price;
-    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), `+${offer.price} runas`, '#ffd166');
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), `+${offer.price} piedras espirituales`, '#ffd166');
   } else if (offer.kind === 'buyUpgrade') {
     player.coins -= offer.price;
     shopLevels[offer.upgrade] = (shopLevels[offer.upgrade] || 0) + 1;
     applyShopUpgrade(offer.upgrade);
     spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), '¡Mejora instalada!', '#7fb2ff');
+  } else if (offer.kind === 'buySkill') {
+    const st = player.skills[offer.skill];
+    if (!st || !st.unlocked || st.level >= 3) return;
+    player.coins -= offer.price;
+    st.level++;
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), '¡Habilidad refinada!', '#5eead4');
   }
   sfx.coin();
   afterEconomyChange();
@@ -1031,6 +1359,12 @@ function getInventoryEntries() {
       actionLabel: 'Comer pan · F'
     },
     {
+      id: 'kiPill', kind: 'kiPill', icon: '💊', name: 'Píldora de Ki', count: player.inventory.kiPill || 0,
+      desc: 'Restaura 55 de Ki al instante.',
+      detail: 'Una píldora amarga de Tomás/Ulises que ordena tus meridianos. Uso rápido con H.',
+      actionLabel: 'Tomar píldora · H'
+    },
+    {
       id: 'essence', kind: 'material', icon: '◆', name: 'Esencia de sombra', count: player.inventory.essence,
       desc: 'Material que sueltan las sombras de la grieta.',
       detail: 'Tomás la compra a buen precio. Ulises paga más... y también vende más caro todo lo demás.',
@@ -1061,7 +1395,7 @@ function renderInventory() {
   const entries = getInventoryEntries();
   inventoryEntriesCache = entries;
   inventorySelected = clamp(inventorySelected, 0, Math.max(0, entries.length - 1));
-  if (inventoryWallet) inventoryWallet.textContent = `◆ ${player.coins} runas`;
+  if (inventoryWallet) inventoryWallet.textContent = `◆ ${player.coins} piedras espirituales`;
   if (inventoryHp) inventoryHp.textContent = `${Math.max(0, Math.ceil(player.hp))}/${player.maxHp} HP · Nv ${player.level}`;
   inventoryGrid.innerHTML = '';
   entries.forEach((entry, idx) => {
@@ -1078,10 +1412,13 @@ function renderInventory() {
 
   const selected = entries[inventorySelected];
   if (selected) {
-    const canUse = selected.kind === 'consumable' && selected.count > 0 && player.hp < player.maxHp;
+    const canUseConsumable = selected.kind === 'consumable' && selected.count > 0 && player.hp < player.maxHp;
+    const canUseKiPill = selected.kind === 'kiPill' && selected.count > 0 && player.ki < player.kiMax;
     const actionBtn = selected.kind === 'consumable'
-      ? `<button type="button" class="inv-use-btn" id="inv-use-btn" ${selected.count <= 0 || player.hp >= player.maxHp ? 'disabled' : ''}>${selected.count <= 0 ? 'Sin stock' : player.hp >= player.maxHp ? 'Vida llena' : selected.actionLabel}</button>`
-      : selected.kind === 'material'
+      ? `<button type="button" class="inv-use-btn" id="inv-use-btn" ${canUseConsumable ? '' : 'disabled'}>${selected.count <= 0 ? 'Sin stock' : player.hp >= player.maxHp ? 'Vida llena' : selected.actionLabel}</button>`
+      : selected.kind === 'kiPill'
+        ? `<button type="button" class="inv-use-btn" id="inv-use-btn" ${canUseKiPill ? '' : 'disabled'}>${selected.count <= 0 ? 'Sin stock' : player.ki >= player.kiMax ? 'Ki lleno' : selected.actionLabel}</button>`
+        : selected.kind === 'material'
         ? `<button type="button" class="inv-use-btn" id="inv-use-btn">Ver dónde vender</button>`
         : '';
     inventoryDetail.innerHTML = `
@@ -1094,13 +1431,17 @@ function renderInventory() {
   }
 
   const damage = Math.round(13 + player.level * 2 + player.damageBonus);
+  const realm = realmInfo();
   const chips = [
+    `Reino: ${realm.name} ${realm.stage}`,
+    `Ki ${Math.floor(player.ki)}/${player.kiMax}`,
     `Nivel ${player.level} · XP ${player.xp}/${player.xpNext}`,
-    `Runas ◆ ${player.coins}`,
+    `Piedras espirituales ◆ ${player.coins}`,
     `Daño base ${damage} · combo x1.55`,
     `Velocidad +${Math.round((player.speedMul - 1) * 100)}%`,
     `Robo de vida ${Math.round(player.lifesteal * 100)}%`,
     `Guardia +${player.invulnBonus.toFixed(2)}s`,
+    `Habilidades: ⚔${player.skills.corte.level} ✋${player.skills.palma.level} ☁${player.skills.paso.level} 🌧${player.skills.espadas.level}`,
     `Tienda: filo ${shopLevels.blade}/3 · botas ${shopLevels.boots}/3 · guardia ${shopLevels.guard}/3 · amuleto ${shopLevels.vitality}/2`
   ];
   inventoryStats.innerHTML = chips.map((c) => `<span class="inv-chip">${c}</span>`).join('');
@@ -1130,6 +1471,8 @@ function useSelectedInventory() {
   if (!entry) return;
   if (entry.kind === 'consumable') {
     if (useConsumable(entry.id)) renderInventory();
+  } else if (entry.kind === 'kiPill') {
+    if (useKiPill()) renderInventory();
   } else if (entry.kind === 'material') {
     closeInventory();
     showSystemMessage('Vendé esencias con Tomás o Ulises en los puestos de la plaza');
@@ -1171,6 +1514,7 @@ function saveProgress() {
       hasDash: player.hasDash, questStage: state.questStage, fragmentTaken: state.fragmentTaken, shadowsDefeated: state.shadowsDefeated,
       coins: player.coins, inventory: player.inventory, shopStock, shopLevels,
       damageBonus: player.damageBonus, speedMul: player.speedMul, lifesteal: player.lifesteal, invulnBonus: player.invulnBonus,
+      ki: player.ki, skills: player.skills,
       metBruno: state.metBruno
     }));
   } catch {}
@@ -1193,6 +1537,13 @@ function loadProgress() {
     });
     if (s.shopStock) shopStock = { ...STOCK_CAPS, ...s.shopStock };
     if (s.shopLevels) shopLevels = { ...shopLevels, ...s.shopLevels };
+    if (typeof s.ki === 'number') player.ki = s.ki;
+    if (s.skills) {
+      for (const id of Object.keys(player.skills)) {
+        if (s.skills[id]) Object.assign(player.skills[id], s.skills[id]);
+      }
+    }
+    syncKiMax(0);
     state.metBruno = !!s.metBruno;
     state.questStage = s.questStage ?? 0;
     state.fragmentTaken = !!s.fragmentTaken;
@@ -1209,8 +1560,12 @@ function addXp(amount) {
     player.xpNext = Math.floor(30 + player.level * 26);
     leveled = true;
   }
-  if (leveled) state.pendingLevelUps++;
+  if (leveled) {
+    state.pendingLevelUps++;
+    syncKiMax(35);
+  }
   updateHud();
+  if (leveled && player.level >= 2) unlockSkill('paso', 'HABILIDAD DESBLOQUEADA: Paso de Nubes — C (20 Ki)');
 }
 
 function openLevelUp() {
@@ -1250,10 +1605,13 @@ function updateHud() {
   hpText.textContent = `${Math.max(0, Math.ceil(player.hp))}/${player.maxHp}`;
   xpFill.style.width = `${clamp(player.xp / player.xpNext, 0, 1) * 100}%`;
   levelLabel.textContent = `Nv ${player.level}`;
+  if (kiFill) kiFill.style.width = `${clamp(player.ki / player.kiMax, 0, 1) * 100}%`;
+  if (kiText) kiText.textContent = `${Math.floor(player.ki)}/${player.kiMax} Ki`;
   const ready = player.hasDash && player.dashCd <= 0;
   dashLabel.textContent = !player.hasDash ? 'Dash bloqueado · buscá a Kael' : ready ? 'Dash listo' : `Dash ${player.dashCd.toFixed(1)}s`;
   dashLabel.classList.toggle('cooling', !ready);
-  if (walletLabel) walletLabel.textContent = `◆ ${player.coins} runas · 🧪${player.inventory.potion} 🍞${player.inventory.bread} ◆${player.inventory.essence}`;
+  if (walletLabel) walletLabel.textContent = `◆ ${player.coins} piedras espirituales · 🧪${player.inventory.potion} 🍞${player.inventory.bread} 💊${player.inventory.kiPill || 0} ◆${player.inventory.essence}`;
+  updateSkillBar();
 }
 
 function setQuest(title, detail) {
@@ -1316,6 +1674,7 @@ function damageEnemy(enemy, dmg, fromPos) {
   state.shake = Math.max(state.shake, 0.08);
   state.hitStop = Math.max(state.hitStop, 0.045);
   if (player.lifesteal) player.hp = Math.min(player.maxHp, player.hp + dmg * player.lifesteal);
+  addKi(1);
   if (enemy.hp <= 0) killEnemy(enemy);
   updateHud();
 }
@@ -1332,6 +1691,7 @@ function killEnemy(enemy) {
     player.inventory.essence += essences;
     spawnFloatText(new THREE.Vector3(enemy.pos.x, 2.75, enemy.pos.z), `+${essences} esencia`, '#bfe0ff');
   }
+  addKi(8);
   if (state.questStage === 2) {
     state.shadowsDefeated = Math.min(3, state.shadowsDefeated + 1);
     if (state.shadowsDefeated >= 3) {
@@ -1572,6 +1932,7 @@ function buildNPCsAndObjectives() {
       showSystemMessage('MISIÓN ACTUALIZADA: Derrotá 3 sombras de la grieta');
       addXp(20);
       addCoins(20, player.pos, true);
+      unlockSkill('palma', 'HABILIDAD DESBLOQUEADA: Palma Giratoria — X (30 Ki)');
       refreshQuestUI();
       updateHud();
       saveProgress();
@@ -1602,7 +1963,7 @@ function buildNPCsAndObjectives() {
   ], 0, { id: 'nieves', merchant: true, fixed: true, role: 'Panadera · pan y pociones', faceAngle: -Math.PI / 2 });
 
   const ovidio = createNPC('Ovidio', 13.4, -4.2, 0x9a8f8a, () => [
-    { who: 'Ovidio', text: 'El hierro de acá recuerda a quien lo martilló. Traé runas y te mejoro el filo, las botas o la guardia.' }
+    { who: 'Ovidio', text: 'El hierro de acá recuerda a quien lo martilló. Traé piedras espirituales y te mejoro el filo, las botas o la guardia.' }
   ], 0, { id: 'ovidio', merchant: true, fixed: true, role: 'Herrero · mejoras permanentes', faceAngle: -Math.PI / 2 });
 
   const ulises = createNPC('Ulises', -12.4, -5.2, 0x8a7ab8, () => [
@@ -1621,13 +1982,13 @@ function buildNPCsAndObjectives() {
 
   const bruno = createNPC('Bruno', 6, 10.5, 0xc98a5a, () => [
     { who: 'Bruno', text: '¿Te animás a pelear contra las sombras del norte? Traé pociones (Q) y pan (F).' },
-    { who: 'Bruno', text: 'Las esencias que sueltan valen runas. La arena de oleadas viene en la versión completa.' }
+    { who: 'Bruno', text: 'Las esencias que sueltan valen piedras espirituales. La arena de oleadas viene en la versión completa.' }
   ], 1.8, { id: 'bruno', role: 'Retador de la plaza' });
   bruno.afterTalk = () => {
     if (state.questStage >= 2 && !state.metBruno) {
       state.metBruno = true;
       addCoins(20, bruno.pos, true);
-      showSystemMessage('Bruno te apostó 20 runas a que cerrás la grieta');
+      showSystemMessage('Bruno te apostó 20 piedras espirituales a que cerrás la grieta');
       saveProgress();
     }
   };
@@ -1669,11 +2030,14 @@ function updatePlayer(dt) {
   p.attackAnimT = Math.max(0, (p.attackAnimT || 0) - dt);
   p.hurtAnimT = Math.max(0, (p.hurtAnimT || 0) - dt);
   p.dashAnimT = Math.max(0, (p.dashAnimT || 0) - dt);
+  for (const skillState of Object.values(p.skills)) skillState.cd = Math.max(0, skillState.cd - dt);
   if (p.attackAnimT > 0.22 && !p.didHitThisSwing) applyAttackHit();
   if (p.attackAnimT > 0 && p.attackAnimT < 0.3 && !p.didHitThisSwing) applyAttackHit();
 
   const running = input.keys.has('ShiftLeft') || input.keys.has('ShiftRight');
   const wish = getWishDir();
+  const meditating = wish.lengthSq() < 0.01 && p.vel.length() < 0.6;
+  p.ki = clamp(p.ki + (meditating ? 11 : 4) * dt, 0, p.kiMax);
   const speed = (running ? 7.4 : 4.6) * p.speedMul;
   let targetVel = new THREE.Vector3();
 
@@ -1766,6 +2130,8 @@ function updateEnemies(dt) {
   for (const enemy of enemies) {
     if (enemy.dead) continue;
     enemy.attackCd = Math.max(0, enemy.attackCd - dt);
+    enemy.slowT = Math.max(0, (enemy.slowT || 0) - dt);
+    const slowFactor = enemy.slowT > 0 ? 0.45 : 1;
     enemy.flash = Math.max(0, enemy.flash - dt);
     enemy.robeMat.emissiveIntensity = enemy.flash > 0 ? 2.4 : 0.7;
     const toPlayer = new THREE.Vector3(player.pos.x - enemy.pos.x, 0, player.pos.z - enemy.pos.z);
@@ -1774,7 +2140,7 @@ function updateEnemies(dt) {
     let move = new THREE.Vector3();
     if (d < 13) {
       enemy.state = 'chase';
-      if (d > enemy.radius + player.radius + 0.25) move.copy(toPlayer.normalize()).multiplyScalar(enemy.speed);
+      if (d > enemy.radius + player.radius + 0.25) move.copy(toPlayer.normalize()).multiplyScalar(enemy.speed * slowFactor);
       enemy.group.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
       if (d < 1.45 + enemy.radius && enemy.attackCd <= 0) {
         enemy.attackCd = enemy.type === 'acechador' ? 0.75 : 1.05;
@@ -1782,7 +2148,7 @@ function updateEnemies(dt) {
         damagePlayer(enemy.dmg, enemy.pos);
       }
     } else if (homeD > 1.2) {
-      move.copy(new THREE.Vector3(enemy.home.x - enemy.pos.x, 0, enemy.home.z - enemy.pos.z).normalize()).multiplyScalar(enemy.speed * 0.45);
+      move.copy(new THREE.Vector3(enemy.home.x - enemy.pos.x, 0, enemy.home.z - enemy.pos.z).normalize()).multiplyScalar(enemy.speed * 0.45 * slowFactor);
     }
     if (enemy.lungeT > 0) {
       enemy.lungeT -= dt;
@@ -1869,6 +2235,7 @@ function updateFragment(dt) {
     showSystemMessage('RECUERDO RECUPERADO · Volvé con Kael junto a la fuente');
     sfx.pickup();
     saveProgress();
+    unlockSkill('espadas', 'HABILIDAD DESBLOQUEADA: Lluvia de Espadas — V (70 Ki)');
   }
 }
 
@@ -1947,7 +2314,8 @@ function onKeyDown(e) {
     if (e.code === 'Enter' || e.code === 'KeyE') { useSelectedInventory(); return; }
     if (e.code === 'KeyQ') { if (useConsumable('potion')) renderInventory(); return; }
     if (e.code === 'KeyF') { if (useConsumable('bread')) renderInventory(); return; }
-    const invIdx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+    if (e.code === 'KeyH') { if (useKiPill()) renderInventory(); return; }
+    const invIdx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
     if (invIdx >= 0) { inventorySelected = invIdx; renderInventory(); }
     return;
   }
@@ -1972,6 +2340,11 @@ function onKeyDown(e) {
   if (e.code === 'KeyJ') tryAttack();
   if (e.code === 'KeyQ') useConsumable('potion');
   if (e.code === 'KeyF') useConsumable('bread');
+  if (e.code === 'KeyH') useKiPill();
+  if (e.code === 'KeyZ') trySkill('corte');
+  if (e.code === 'KeyX') trySkill('palma');
+  if (e.code === 'KeyC') trySkill('paso');
+  if (e.code === 'KeyV') trySkill('espadas');
   if (e.code === 'KeyE') {
     const npc = nearestNPC();
     if (npc) {
@@ -2026,6 +2399,7 @@ function animate() {
     updateEnemies(dt);
     updateQuest(dt);
     updateFragment(dt);
+    updateSkillFx(dt);
     updateOrbsAndParticles(dt);
     if (player.dashCd <= 0.01 || player.dashCd > 1.34) updateHud();
   } else if (state.mode === 'shop' || state.mode === 'inventory') {
@@ -2063,6 +2437,7 @@ async function init() {
 
     loadProgress();
     buildNPCsAndObjectives();
+    buildSkillBar();
     player.pos.set(0, 0, 9);
     player.group.position.copy(player.pos);
     if (state.questStage >= 2 && state.shadowsDefeated >= 3) {
@@ -2076,7 +2451,7 @@ async function init() {
     loading.classList.add('done');
     setTimeout(() => loading.remove(), 450);
     showSystemMessage(player.hasDash ? 'Bienvenida de nuevo a Vharen' : 'Llegá a la fuente y buscá a Kael');
-    window.__gameSlice = { scene, camera, player, enemies, npcs, state, renderer, addCoins, useConsumable, openShop, closeShop, getShopOffers, handleShopAction, openInventory, closeInventory, renderInventory, getInventoryEntries, plazaCat: () => plazaCat };
+    window.__gameSlice = { scene, camera, player, enemies, npcs, state, renderer, addCoins, useConsumable, useKiPill, trySkill, realmInfo, buildSkillBar, openShop, closeShop, getShopOffers, handleShopAction, openInventory, closeInventory, renderInventory, getInventoryEntries, plazaCat: () => plazaCat };
     animate();
   } catch (err) {
     console.error(err);

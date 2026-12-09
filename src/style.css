@@ -34,6 +34,9 @@ body { font-family: "VT323", monospace; color: var(--text); }
 .bar.hp span { background: linear-gradient(180deg, #ff7a8a, #e8485f); }
 .bar.xp { height: 8px; margin-top: 6px; background: #12233a; }
 .bar.xp span { width: 0%; background: linear-gradient(90deg, #4a9eff, #9fd0ff); }
+.bar.ki { height: 14px; margin-top: 6px; background: #0d2b2e; }
+.bar.ki span { background: linear-gradient(90deg, #2dd4bf, #a5f3fc); }
+.bar.ki b { color: #04211f; text-shadow: none; }
 .bar b { position: absolute; inset: 2px auto auto 7px; font-family: "Press Start 2P", monospace; font-size: 8px; text-shadow: 0 1px 0 #000; }
 .dash-ready { margin-top: 7px; font-size: 18px; line-height: 1; color: #7fe8a0; }
 .dash-ready.cooling { color: var(--muted); }
@@ -102,6 +105,64 @@ body { font-family: "VT323", monospace; color: var(--text); }
   border: 1px solid rgba(111, 183, 255, 0.28);
   white-space: nowrap;
 }
+
+#skill-bar {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: 54px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 9px;
+}
+.skill-slot {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  padding: 6px 4px 4px;
+  overflow: hidden;
+  text-align: center;
+  font-family: inherit;
+  color: var(--text);
+  background: rgba(7, 13, 32, 0.88);
+  border: 1px solid rgba(111, 183, 255, 0.5);
+  cursor: pointer;
+}
+.skill-slot .skill-key {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  color: #06101f;
+  background: var(--blue);
+  padding: 2px 4px;
+}
+.skill-slot .skill-cost {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 14px;
+  color: #5eead4;
+}
+.skill-slot .skill-icon { display: block; font-size: 27px; line-height: 1.15; margin-top: 7px; }
+.skill-slot .skill-name { display: block; font-size: 14px; line-height: 0.95; color: var(--muted); }
+.skill-slot .skill-cd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(3, 6, 14, 0.72);
+  color: #fff;
+  font-family: "Press Start 2P", monospace;
+  font-size: 11px;
+  pointer-events: none;
+}
+.skill-slot.locked { opacity: 0.45; }
+.skill-slot:not(.locked):hover { border-color: var(--gold); }
+.skill-slot.insufficient .skill-cost { color: #ff8a9a; }
 
 #dialogue {
   position: absolute;
