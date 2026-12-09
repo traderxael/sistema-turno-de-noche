@@ -1,14 +1,18 @@
 # Sistema: Turno de Noche
 
-Aventura 2D top-down creada en un solo archivo HTML. Una repartidora nocturna de Madrid aparece en Vharen, una ciudad con eclipse permanente, recibe un sistema de misiones y ventajas, y debe decidir si acepta el poder del Canciller Vor o vuelve a casa con sus recuerdos.
+Aventura de fantasía urbana: una repartidora nocturna de Madrid aparece en Vharen, recibe un Sistema de misiones y ventajas, y debe decidir si acepta el poder del Canciller Vor o vuelve a casa con sus recuerdos.
 
-> La versión 2D completa queda como legacy en `public/legacy/` y en GitHub Pages (`main`) mientras esta rama desarrolla la versión Three.js 3D/2.5D. La vertical slice 3D incluye la Plaza del Eclipse, movimiento/dash, combate, NPCs con diálogo, enemigos, XP/mejoras y una misión de prueba.
+El repositorio incluye dos versiones jugables:
 
-## Jugar
+- **Versión 3D actual (Three.js)**: Plaza del Eclipse con movimiento/dash, combate, NPCs con rutinas y diálogo, comercio/economía, inventario, habilidades de **Ki** y reinos de cultivación, enemigos y misión de prueba.
+- **Versión legacy 2D completa**: historia completa con 5 zonas, dos finales y jefe final, servida en `/legacy/`.
 
-Entrá a GitHub Pages para la versión legacy, o ejecutá el proyecto 3D en desarrollo con los comandos de abajo.
+## Jugar en vivo
 
-### Desarrollo 3D (esta rama)
+- **Versión 3D:** https://traderxael.github.io/sistema-turno-de-noche/
+- **Versión legacy 2D completa:** https://traderxael.github.io/sistema-turno-de-noche/legacy/
+
+### Desarrollo 3D
 
 ```bash
 pnpm install
@@ -20,27 +24,36 @@ La versión legacy 2D se sirve en `/legacy/` dentro del mismo build de Vite.
 ### Controles
 
 - **WASD / flechas**: moverse
-- **Shift**: correr
-- **Espacio**: dash (después de hablar con Kael)
-- **J**: atacar
-- **E**: interactuar
-- **M**: silenciar/activar audio
-- **Esc**: pausa
+- **Shift**: correr · **Espacio**: dash (tras hablar con Kael)
+- **J / clic**: atacar
+- **E**: hablar / comerciar
+- **I / Tab**: inventario
+- **Q**: poción de vida · **F**: pan · **H**: píldora de Ki
+- **Z**: Corte de Espada Qi · **X**: Palma Giratoria · **C**: Paso de Nubes · **V**: Lluvia de Espadas
+- **M**: silenciar/activar audio · **R**: reiniciar guardado · **Esc**: cerrar menús
 
-## Contenido actual
+## Contenido
+
+### Versión 3D actual
+
+- Plaza del Eclipse con fuente animada, puestos, bancos, faroles, casas, eclipse y segunda luna.
+- Más de 10 NPCs con rutinas, diálogos dinámicos y gato de plaza.
+- Comercio con piedras espirituales: comprar/vender, stock, precios fluctuantes y restock.
+- Inventario con consumibles, esencias, recuerdo, dash y stats de cultivación.
+- Habilidades de Ki, reinos de cultivación y refinamiento en tiendas.
+- Sombras enemigas con IA, XP/orbes, niveles con ventajas y misión de prueba de la grieta.
+
+### Versión legacy 2D completa
 
 - 5 zonas: Plaza del Eclipse, Barrio de Farolas Grises, Mercado Flotante, Puerto de la Grieta y Torre del Canciller.
-- 20 NPCs con diálogos y rutinas.
-- Misiones principales y secundarias, fragmentos de memoria y arena de oleadas.
-- Sistema de niveles con elección de mejoras.
-- Combate con combo, dash con invulnerabilidad breve y jefe final.
-- Dos finales según la decisión ante el Canciller Vor.
+- 20 NPCs con diálogos y rutinas, misiones principales/secundarias, fragmentos de memoria y arena de oleadas.
+- Combate con combo/dash, jefe final y dos finales según la decisión ante el Canciller Vor.
 
 ## Roadmap
 
 - [x] Prototipo 2D jugable
-- [x] Publicación en GitHub Pages (legacy en `main`)
-- [ ] Migración a Three.js con cámara oblicua 2.5D (vertical slice en esta rama)
+- [x] Publicación en GitHub Pages (legacy)
+- [x] Vertical slice Three.js 3D/2.5D con plaza viva, comercio, inventario y Ki
 - [x] Primeros personajes/animaciones GLB CC0 de Quaternius
 - [ ] Resto del capítulo/lugares 3D completos
 - [ ] Animaciones locomoción/combate/diálogo finales
