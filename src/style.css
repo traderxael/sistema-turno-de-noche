@@ -1,0 +1,363 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+
+:root {
+  color-scheme: dark;
+  --blue: #7fb2ff;
+  --blue-bright: #bfe0ff;
+  --gold: #ffd166;
+  --panel: rgba(7, 13, 32, 0.82);
+  --panel-border: rgba(111, 183, 255, 0.55);
+  --text: #e8ecf8;
+  --muted: #9fb8d8;
+}
+
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #03040c; }
+body { font-family: "VT323", monospace; color: var(--text); }
+#app { position: fixed; inset: 0; }
+#game-canvas { display: block; width: 100%; height: 100%; }
+
+.hud-panel {
+  position: absolute;
+  z-index: 10;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 0 0 1px rgba(2, 6, 18, 0.65), 0 10px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(3px);
+}
+
+#hud { top: 16px; left: 16px; width: 272px; }
+.hud-name { font-family: "Press Start 2P", monospace; font-size: 10px; color: #fff; margin-bottom: 10px; }
+.bar { position: relative; height: 16px; background: #24101d; border: 1px solid rgba(255,255,255,0.18); overflow: hidden; }
+.bar span { display: block; height: 100%; width: 100%; transition: width 160ms ease-out; }
+.bar.hp span { background: linear-gradient(180deg, #ff7a8a, #e8485f); }
+.bar.xp { height: 8px; margin-top: 6px; background: #12233a; }
+.bar.xp span { width: 0%; background: linear-gradient(90deg, #4a9eff, #9fd0ff); }
+.bar.ki { height: 14px; margin-top: 6px; background: #0d2b2e; }
+.bar.ki span { background: linear-gradient(90deg, #2dd4bf, #a5f3fc); }
+.bar.ki b { color: #04211f; text-shadow: none; }
+.bar b { position: absolute; inset: 2px auto auto 7px; font-family: "Press Start 2P", monospace; font-size: 8px; text-shadow: 0 1px 0 #000; }
+.dash-ready { margin-top: 7px; font-size: 18px; line-height: 1; color: #7fe8a0; }
+.dash-ready.cooling { color: var(--muted); }
+#wallet-label { margin-top: 5px; font-size: 19px; line-height: 1.05; color: var(--gold); cursor: pointer; }
+#inventory-button {
+  margin-top: 7px;
+  padding: 6px 10px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  color: #06101f;
+  background: var(--blue);
+  border: 0;
+  cursor: pointer;
+}
+#inventory-button:hover { background: var(--blue-bright); }
+
+#quest-panel { top: 16px; right: 16px; width: min(340px, calc(100vw - 32px)); }
+.panel-title { font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--gold); margin-bottom: 8px; }
+#quest-title { font-size: 24px; line-height: 1.05; color: #fff; }
+#quest-detail { font-size: 19px; line-height: 1.1; color: var(--muted); margin-top: 3px; }
+
+#system-message {
+  position: absolute;
+  z-index: 60;
+  top: 16px;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  max-width: min(760px, calc(100vw - 40px));
+  padding: 10px 18px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--blue-bright);
+  background: rgba(8, 14, 34, 0.92);
+  border: 1px solid var(--panel-border);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+#system-message.show { opacity: 1; transform: translate(-50%, 0); }
+
+#prompt {
+  position: absolute;
+  z-index: 15;
+  left: 50%;
+  bottom: 128px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  font-size: 22px;
+  background: rgba(8, 14, 34, 0.9);
+  border: 1px solid var(--panel-border);
+}
+#prompt kbd { font-family: "Press Start 2P", monospace; font-size: 9px; color: #06101f; background: var(--gold); padding: 3px 5px; margin-right: 6px; }
+
+#boss-hint {
+  position: absolute;
+  z-index: 9;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  font-size: 18px;
+  color: var(--muted);
+  background: rgba(5, 9, 22, 0.66);
+  border: 1px solid rgba(111, 183, 255, 0.28);
+  white-space: nowrap;
+}
+
+#skill-bar {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: 54px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 9px;
+}
+.skill-slot {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  padding: 6px 4px 4px;
+  overflow: hidden;
+  text-align: center;
+  font-family: inherit;
+  color: var(--text);
+  background: rgba(7, 13, 32, 0.88);
+  border: 1px solid rgba(111, 183, 255, 0.5);
+  cursor: pointer;
+}
+.skill-slot .skill-key {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 8px;
+  color: #06101f;
+  background: var(--blue);
+  padding: 2px 4px;
+}
+.skill-slot .skill-cost {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 14px;
+  color: #5eead4;
+}
+.skill-slot .skill-icon { display: block; font-size: 27px; line-height: 1.15; margin-top: 7px; }
+.skill-slot .skill-name { display: block; font-size: 14px; line-height: 0.95; color: var(--muted); }
+.skill-slot .skill-cd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(3, 6, 14, 0.72);
+  color: #fff;
+  font-family: "Press Start 2P", monospace;
+  font-size: 11px;
+  pointer-events: none;
+}
+.skill-slot.locked { opacity: 0.45; }
+.skill-slot:not(.locked):hover { border-color: var(--gold); }
+.skill-slot.insufficient .skill-cost { color: #ff8a9a; }
+
+#dialogue {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  bottom: 24px;
+  width: min(920px, calc(100vw - 40px));
+  min-height: 132px;
+  transform: translateX(-50%);
+  padding: 18px 24px 34px;
+  background: rgba(7, 13, 32, 0.94);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+#dialogue-speaker { font-family: "Press Start 2P", monospace; font-size: 10px; color: var(--gold); margin-bottom: 10px; }
+#dialogue-text { margin: 0; font-size: 27px; line-height: 1.15; color: #fff; }
+.dialogue-next { position: absolute; right: 18px; bottom: 10px; color: var(--blue); font-size: 18px; }
+
+#levelup {
+  position: absolute;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 24px;
+  background: rgba(2, 3, 10, 0.66);
+  text-align: center;
+}
+#levelup h2 { margin: 0 0 8px; font-family: "Press Start 2P", monospace; font-size: 18px; color: var(--blue); }
+#levelup p { margin: 0 0 22px; font-size: 22px; color: var(--muted); }
+#upgrade-options { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.upgrade-card {
+  width: 220px;
+  min-height: 150px;
+  padding: 18px;
+  color: var(--text);
+  background: rgba(10, 18, 42, 0.96);
+  border: 1px solid var(--blue);
+  cursor: pointer;
+  font-family: inherit;
+}
+.upgrade-card:hover, .upgrade-card:focus-visible { background: rgba(20, 38, 78, 0.98); outline: 2px solid var(--gold); }
+.upgrade-card .icon { display: block; font-size: 34px; color: var(--gold); margin-bottom: 10px; }
+.upgrade-card .name { display: block; font-family: "Press Start 2P", monospace; font-size: 10px; line-height: 1.5; margin-bottom: 10px; }
+.upgrade-card .desc { display: block; font-size: 21px; color: var(--muted); line-height: 1.1; }
+.upgrade-card .key { display: inline-block; margin-top: 14px; padding: 2px 8px; color: #06101f; background: var(--blue); font-family: "Press Start 2P", monospace; font-size: 9px; }
+
+#shop {
+  position: absolute;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(2, 3, 10, 0.62);
+}
+.shop-card {
+  width: min(740px, calc(100vw - 32px));
+  max-height: calc(100vh - 36px);
+  overflow: auto;
+  padding: 18px;
+  background: rgba(7, 13, 32, 0.97);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+}
+.shop-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; margin-bottom: 14px; }
+#shop-title { font-family: "Press Start 2P", monospace; font-size: 13px; color: #fff; }
+#shop-role { font-size: 20px; color: var(--muted); margin-top: 4px; }
+.shop-wallet { text-align: right; }
+#shop-coins { font-family: "Press Start 2P", monospace; font-size: 10px; color: var(--gold); }
+#shop-inventory { font-size: 19px; color: var(--blue-bright); margin-top: 5px; }
+#shop-items { display: grid; gap: 9px; }
+.shop-row {
+  display: grid;
+  grid-template-columns: 42px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: rgba(18, 28, 56, 0.85);
+  border: 1px solid rgba(111, 183, 255, 0.28);
+}
+.shop-row .shop-icon { font-size: 30px; text-align: center; color: var(--gold); }
+.shop-row .shop-name { display: block; font-size: 23px; line-height: 1; color: #fff; }
+.shop-row .shop-desc { display: block; font-size: 18px; line-height: 1.05; color: var(--muted); margin-top: 2px; }
+.shop-btn {
+  min-width: 132px;
+  padding: 9px 12px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  line-height: 1.45;
+  color: #06101f;
+  background: var(--gold);
+  border: 0;
+  cursor: pointer;
+}
+.shop-btn.sell { background: #7fe8a0; }
+.shop-btn:disabled { background: #46536b; color: #aab6c8; cursor: not-allowed; }
+.shop-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 14px; font-size: 18px; color: var(--muted); }
+#shop-close { padding: 8px 12px; font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--blue-bright); background: transparent; border: 1px solid var(--panel-border); cursor: pointer; }
+
+#inventory {
+  position: absolute;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(2, 3, 10, 0.62);
+}
+.inventory-card {
+  width: min(920px, calc(100vw - 32px));
+  max-height: calc(100vh - 36px);
+  overflow: auto;
+  padding: 18px;
+  background: rgba(7, 13, 32, 0.97);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+}
+#inventory-title { font-family: "Press Start 2P", monospace; font-size: 13px; color: #fff; }
+#inventory-subtitle { font-size: 20px; color: var(--muted); margin-top: 4px; }
+#inventory-wallet { font-family: "Press Start 2P", monospace; font-size: 10px; color: var(--gold); }
+#inventory-hp { font-size: 19px; color: #ff8a9a; margin-top: 5px; }
+.inventory-body { display: grid; grid-template-columns: 1.65fr 1fr; gap: 14px; align-items: start; }
+#inventory-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.inventory-item {
+  position: relative;
+  min-height: 118px;
+  padding: 12px;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text);
+  background: rgba(18, 28, 56, 0.88);
+  border: 1px solid rgba(111, 183, 255, 0.32);
+  cursor: pointer;
+}
+.inventory-item.selected { outline: 2px solid var(--gold); background: rgba(28, 42, 78, 0.98); }
+.inventory-item.empty { opacity: 0.48; }
+.inventory-item .inv-icon { display: block; font-size: 32px; margin-bottom: 7px; }
+.inventory-item .inv-name { display: block; font-size: 21px; line-height: 1.02; color: #fff; }
+.inventory-item .inv-count {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 26px;
+  padding: 2px 6px;
+  text-align: center;
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  color: #06101f;
+  background: var(--gold);
+}
+#inventory-detail {
+  min-height: 210px;
+  padding: 14px;
+  background: rgba(10, 18, 42, 0.92);
+  border: 1px solid rgba(111, 183, 255, 0.35);
+}
+#inventory-detail h3 { margin: 0 0 8px; font-size: 27px; line-height: 1; color: #fff; }
+#inventory-detail p { margin: 0 0 10px; font-size: 20px; line-height: 1.12; color: var(--muted); }
+.inv-use-btn {
+  padding: 9px 12px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  color: #06101f;
+  background: var(--gold);
+  border: 0;
+  cursor: pointer;
+}
+.inv-use-btn:disabled { background: #46536b; color: #aab6c8; cursor: not-allowed; }
+#inventory-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.inv-chip { padding: 6px 10px; font-size: 18px; color: var(--blue-bright); background: rgba(18, 28, 56, 0.85); border: 1px solid rgba(111, 183, 255, 0.3); }
+#inventory-close { padding: 8px 12px; font-family: "Press Start 2P", monospace; font-size: 9px; color: var(--blue-bright); background: transparent; border: 1px solid var(--panel-border); cursor: pointer; }
+
+#loading {
+  position: absolute;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #03040c;
+  transition: opacity 350ms ease;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+.loading-card { display: grid; gap: 10px; text-align: center; padding: 22px 28px; border: 1px solid var(--panel-border); background: var(--panel); }
+.loading-card strong { font-family: "Press Start 2P", monospace; font-size: 12px; color: var(--blue-bright); }
+.loading-card span { font-size: 22px; color: var(--muted); }
+
+[hidden] { display: none !important; }
+
+@media (max-width: 720px) {
+  #hud { width: 220px; }
+  #quest-panel { top: auto; bottom: 74px; right: 12px; width: 250px; }
+  #boss-hint { display: none; }
+  #dialogue-text { font-size: 23px; }
+  .inventory-body { grid-template-columns: 1fr; }
+  #inventory-grid { grid-template-columns: repeat(2, 1fr); }
+}
